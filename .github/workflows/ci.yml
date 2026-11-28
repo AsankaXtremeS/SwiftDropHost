@@ -8,7 +8,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Superseded pull request runs are cancelled; runs on main are not, so a deploy is never cut off halfway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -83,6 +84,21 @@ jobs:
           cp .env.example .env
           docker compose build
 
+      # The production override must stay valid, and must publish no port except Caddy's 80/443.
+      - name: Check production compose config
+        run: |
+          docker compose --env-file deploy/env.production.example \
+            -f docker-compose.yml -f docker-compose.prod.yml config > prod-compose.yml
+          published=$(grep -E '^\s+published:' prod-compose.yml | tr -d ' "' | sort -u | tr '\n' ' ')
+          echo "Published ports: $published"
+          [ "$published" = "published:443 published:80 " ] || { echo "Only Caddy may publish ports"; exit 1; }
+          grep -q 'SPRING_PROFILES_ACTIVE: prod' prod-compose.yml
+          GHCR_OWNER=ci docker compose --env-file deploy/env.production.example \
+            -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.ghcr.yml config -q
+          sh -n deploy/preflight.sh && sh -n deploy/remote-deploy.sh
+          # The template must fail the preflight check (placeholders), never pass it.
+          ! sh deploy/preflight.sh deploy/env.production.example > /dev/null
+
   helm:
     name: Helm chart (lint, render, schema)
     runs-on: ubuntu-latest
@@ -153,3 +169,15 @@ jobs:
             VITE_USE_MOCK_API=false
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+  # Deploys this commit's images to the EC2 server (.github/workflows/deploy.yml). Skipped until the
+  # EC2_* secrets are set. Only for main, not for version tags.
+  deploy:
+    name: Deploy
+    needs: [publish]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit

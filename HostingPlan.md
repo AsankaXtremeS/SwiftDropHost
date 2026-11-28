@@ -40,7 +40,7 @@ Internet
 ## 2. Issues found in the project (must read before hosting)
 
 The current `docker-compose.yml` + `.env.example` are built for **local development**. Started as-is on a
-public server, they are insecure and several features break. Each issue below has a fix in section 4.
+public server, they are insecure and several features break. Each issue below is fixed in the repository (section 4) or by a server step.
 
 ### Critical (security)
 
@@ -74,7 +74,7 @@ public server, they are insecure and several features break. Each issue below ha
 | M2 | CI publishes images **only on push to `main`** | Work merged into `development` is not deployable from GHCR. | Merge to `main` to release, or build on the instance (5.2) |
 | M3 | Building both images on the instance needs a lot of RAM (Maven + Vite) | A 2 GB instance can freeze during `docker compose build`. | Prefer pulling CI images; if building on the box, use t3.medium + 2 GB swap |
 | M4 | Docker logs are unbounded (`json-file` driver default) | The disk slowly fills up. | Log rotation in `/etc/docker/daemon.json` (3.3) |
-| M5 | No backups exist | Losing the instance or volume loses all parcels, users and photos. | EBS snapshots via Data Lifecycle Manager + nightly `pg_dump` to S3 (section 7) |
+| M5 | No backups exist | Losing the instance or volume loses all parcels, users and photos. | EBS snapshots via Data Lifecycle Manager + nightly `pg_dump` to S3 (section 6) |
 | M6 | `frontend/nginx.conf` sets `X-Forwarded-Proto $scheme` | Behind Caddy, nginx overwrites `https` with `http`. Current code only uses the client IP (`X-Forwarded-For`, which works), so this is harmless today, but anything that later builds absolute URLs from the request will produce `http://`. | Optional: forward `$http_x_forwarded_proto` instead (4.4) |
 | M7 | nginx default `client_max_body_size` is 1 MB; Spring's default multipart file limit is also 1 MB, while the backend accepts proof photos up to 5 MB | The courier app resizes photos to 1600 px JPEG first, so they are usually below 1 MB, but a large one fails with 413. | `client_max_body_size 6m;` in nginx and `SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE=5MB` (4.3, 4.4) |
 | M8 | Gmail SMTP limits (about 500 mails/day for a normal account) | Fine for a demo or pilot; not for real traffic. | Later: Amazon SES on port 587 (just change the `MAIL_*` values) |
@@ -99,18 +99,18 @@ errors never include stack traces, and logs mask personal data.
 | Storage | 30 GB **gp3**, encrypted, "Delete on termination" **off** |
 | Key pair | New ED25519 key, kept only on your machine |
 | IMDS | **IMDSv2 required**, hop limit **1** (containers cannot reach instance credentials) |
-| IAM role | Only if you use the S3 backup (section 7): `s3:PutObject` on the backup bucket |
+| IAM role | Only if you use the S3 backup (section 6): `s3:PutObject` on the backup bucket |
 | Elastic IP | Allocate one and associate it, so the IP survives stop/start (your DNS points at it) |
 
 ### 3.2 Security Group
 
 | Type | Port | Source |
 |------|------|--------|
-| SSH | 22 | **Your IP only** (`x.x.x.x/32`), or close it and use SSM Session Manager |
+| SSH | 22 | 0.0.0.0/0 for the GitHub Actions deploy (key-only logins), see section 5 |
 | HTTP | 80 | 0.0.0.0/0, ::/0 (Let's Encrypt challenge + redirect to HTTPS) |
 | HTTPS | 443 | 0.0.0.0/0, ::/0 |
 
-Nothing else. Never open 5432, 6379, 5672, 15672, 8025 or 8080. For the RabbitMQ or Mailpit UI, use an SSH tunnel (section 8).
+Nothing else. Never open 5432, 6379, 5672, 15672, 8025 or 8080. For the RabbitMQ UI, use an SSH tunnel (section 7).
 
 ### 3.3 Prepare the instance
 
@@ -152,290 +152,63 @@ certificate for it. Fine for a demo, not for production.
 
 ---
 
-## 4. Changes needed
+## 4. Changes in the repository (done)
 
-### 4.1 Code change: make the proofs folder writable (fixes H1)
+Every fix from section 2 that can live in the code is now in the repository, so the server only needs a `.env`:
 
-`backend/Dockerfile`, runtime stage, before `USER swiftdrop`:
-
-```dockerfile
-RUN mkdir -p /data/proofs && chown swiftdrop:swiftdrop /data/proofs
-```
-
-A new named volume mounted at `/data/proofs` copies this ownership on first use. Commit it through a normal PR so
-the CI images include it.
-
-Workaround without rebuilding (run once, after the volume exists):
-
-```bash
-docker compose run --rm --user root --entrypoint sh backend -c 'chown -R swiftdrop:swiftdrop /data/proofs'
-```
-
-### 4.2 Production `.env` on the server (never committed)
-
-Generate every secret on the server: `openssl rand -base64 48`.
-
-```dotenv
-# ---------- Spring ----------
-SPRING_PROFILES_ACTIVE=prod                 # anything but "dev" (C2, C5)
-
-# ---------- PostgreSQL ----------
-POSTGRES_DB=swiftdrop
-POSTGRES_USER=swiftdrop
-POSTGRES_PASSWORD=<openssl rand -base64 32>
-
-# ---------- RabbitMQ ----------
-RABBITMQ_USER=swiftdrop
-RABBITMQ_PASSWORD=<openssl rand -base64 32>
-
-# ---------- Redis ----------
-REDIS_PASSWORD=<openssl rand -hex 32>       # hex: no characters that need quoting in redis-cli
-
-# ---------- Auth ----------
-JWT_SECRET=<openssl rand -base64 48>
-JWT_EXPIRY=900
-API_KEY_PEPPER=<openssl rand -base64 48>    # changing it later invalidates every merchant API key
-WEBHOOK_SECRET_KEY=<openssl rand -base64 48># changing it later breaks stored webhook secrets
-WEBHOOK_ALLOW_PRIVATE_HOSTS=false
-AUTH_COOKIE_SECURE=true
-RATE_LIMIT_ENABLED=true
-ADMIN_EMAIL=<real admin email>
-ADMIN_PASSWORD=<long random password>
-ADMIN_FULL_NAME=SwiftDrop Admin
-GOOGLE_CLIENT_ID=<web client id, or empty to hide the Google button>
-
-# ---------- Mail (Gmail app password) ----------
-MAIL_HOST=smtp.gmail.com
-MAIL_PORT=587
-MAIL_SMTP_AUTH=true
-MAIL_STARTTLS=true
-MAIL_USERNAME=<gmail address>
-MAIL_PASSWORD=<16-character app password, no spaces>
-MAIL_FROM=<same gmail address>
-MAIL_FROM_NAME=SwiftDrop
-
-# ---------- Public URL (H8) ----------
-FRONTEND_URL=https://swiftdrop.<your-domain>
-FRONTEND_BASE_URL=https://swiftdrop.<your-domain>
-PUBLIC_HOST=swiftdrop.<your-domain>         # used by the Caddyfile
-
-# ---------- Frontend build (only when building on the server) ----------
-VITE_USE_MOCK_API=false                     # H3
-
-# ---------- Images (when pulling from GHCR) ----------
-IMAGE_TAG=latest                            # or sha-<commit> to pin a release
-
-# ---------- AI assistant (optional, H7: note the names) ----------
-# SWIFTDROP_ASSISTANT_PROVIDER=gemini
-# SWIFTDROP_ASSISTANT_APIKEY=
-# SWIFTDROP_ASSISTANT_MODEL=
-# SWIFTDROP_ASSISTANT_OPENROUTER_APIKEY=
-# SWIFTDROP_ASSISTANT_GROK_APIKEY=
-# SWIFTDROP_ASSISTANT_GROK_MODEL=
-```
-
-```bash
-chmod 600 .env
-```
-
-### 4.3 New file: `docker-compose.prod.yml` (safe to commit, holds no secrets)
-
-Layered on top of the existing `docker-compose.yml`, so local development is unchanged.
-`!reset` / `!override` need Docker Compose 2.24 or newer (already used in `docker-compose.dev.yml`).
-
-```yaml
-# Production on one host:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# Only Caddy publishes ports (80/443). Everything else stays on the private Docker network.
-
-services:
-  postgres:
-    ports: !reset []
-    mem_limit: 768m
-
-  rabbitmq:
-    ports: !reset []
-    mem_limit: 512m
-
-  redis:
-    ports: !reset []
-    mem_limit: 256m
-
-  mailpit:
-    ports: !reset []
-    mem_limit: 64m
-
-  backend:
-    image: ghcr.io/dinithrathnayaka23/swiftdrop-backend:${IMAGE_TAG:-latest}
-    build: !reset null
-    ports: !reset []
-    mem_limit: 1536m                 # JVM heap = 75% of this (H5)
-    environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:?set SPRING_PROFILES_ACTIVE=prod}
-      WEBHOOK_ALLOW_PRIVATE_HOSTS: "false"
-      PROOF_STORAGE_DIR: /data/proofs
-      SPRING_FLYWAY_OUT_OF_ORDER: "true"                 # H6
-      SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 5MB        # M7
-      SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 6MB
-      SWIFTDROP_ASSISTANT_APIKEY: ${SWIFTDROP_ASSISTANT_APIKEY:-}
-      SWIFTDROP_ASSISTANT_OPENROUTER_APIKEY: ${SWIFTDROP_ASSISTANT_OPENROUTER_APIKEY:-}
-      SWIFTDROP_ASSISTANT_GROK_APIKEY: ${SWIFTDROP_ASSISTANT_GROK_APIKEY:-}
-    volumes:
-      - proofs_data:/data/proofs
-
-  frontend:
-    image: ghcr.io/dinithrathnayaka23/swiftdrop-frontend:${IMAGE_TAG:-latest}
-    build: !reset null
-    ports: !reset []
-    mem_limit: 128m
-
-  caddy:
-    image: caddy:2.10-alpine
-    restart: unless-stopped
-    environment:
-      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST in .env}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    mem_limit: 128m
-    depends_on:
-      frontend:
-        condition: service_healthy
-
-volumes:
-  proofs_data:
-  caddy_data:
-  caddy_config:
-```
-
-To **build on the server instead of pulling** (M2/M3), drop the `image:` and `build: !reset null` lines of
-`backend` and `frontend`, and make sure `.env` has `VITE_USE_MOCK_API=false`.
-
-Memory budget on t3.medium (4 GB): backend 1.5 GB, postgres 768 MB, rabbitmq 512 MB, redis 256 MB,
-the rest about 300 MB, which leaves about 700 MB for the OS. RabbitMQ's memory alarm is relative to its limit.
-
-### 4.4 New file: `deploy/Caddyfile`
-
-```caddyfile
-{$PUBLIC_HOST} {
-    encode zstd gzip
-
-    header {
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        X-Content-Type-Options "nosniff"
-        Referrer-Policy "strict-origin-when-cross-origin"
-        X-Frame-Options "DENY"
-        -Server
-    }
-
-    # The frontend nginx serves the SPA and proxies /api (REST + SSE) to the backend.
-    # Caddy flushes text/event-stream responses immediately, so live tracking works.
-    reverse_proxy frontend:80
-}
-```
-
-Caddy gets and renews the Let's Encrypt certificate by itself and redirects HTTP to HTTPS.
-
-Optional `frontend/nginx.conf` changes (M6, M7), committed through a PR:
-
-```nginx
-server {
-    client_max_body_size 6m;
-    ...
-    location /api/ {
-        ...
-        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;   # keep "https" from Caddy
-```
-
-(With that change, a request that reaches nginx without Caddy has no proto header; that only happens locally.)
-
----
-
-## 5. First deployment
-
-### 5.1 Get the code and config on the server
-
-```bash
-git clone https://github.com/dinithrathnayaka23/swiftdrop.git /opt/swiftdrop
-cd /opt/swiftdrop
-git checkout main
-# add docker-compose.prod.yml and deploy/Caddyfile (from the repo once committed, or copy them now)
-nano .env && chmod 600 .env           # contents from 4.2
-```
-
-### 5.2 Images
-
-**Option A, recommended: pull from GHCR** (built by CI on every push to `main`, with `VITE_USE_MOCK_API=false`).
-If the packages are private, create a GitHub token with only `read:packages`:
-
-```bash
-echo <token> | docker login ghcr.io -u <github-username> --password-stdin
-docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
-```
-
-**Option B: build on the server** (t3.medium + swap, 10 to 15 minutes the first time):
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build
-```
-
-### 5.3 Start
-
-```bash
-alias dc='docker compose -f docker-compose.yml -f docker-compose.prod.yml'   # add to ~/.bashrc
-dc up -d
-dc ps                      # all "healthy"; backend takes about 60 s (Flyway runs on first start)
-dc logs -f backend         # look for "Started SwiftdropApplication", no "not writable" warning
-dc logs caddy | grep -i certificate
-```
-
-If you used the H1 workaround instead of the Dockerfile change, run it now, then `dc restart backend`.
-
-### 5.4 Smoke test
-
-| Check | Expected |
+| Issue | Fixed in |
 |-------|----------|
-| `curl -I http://swiftdrop.<domain>` | 308 redirect to https |
-| `https://swiftdrop.<domain>/api/v1/health` | 200 |
-| `https://swiftdrop.<domain>/swagger-ui.html` | Not available (dev profile is off) |
-| From your laptop: `nc -zv <elastic-ip> 5432` / `6379` / `8080` / `15672` | Connection refused or timed out |
-| Admin sign-in at `/admin/login`, then refresh the page | Still signed in (Secure cookie works over HTTPS) |
-| Customer sign-up | Verification email arrives, the link starts with `https://swiftdrop.<domain>` |
-| Password reset | Email arrives, link works |
-| Google sign-in (if enabled) | Works (origin added in Google Cloud Console) |
-| Book a parcel | Real data, not sample data (mock API off) |
-| Public tracking page, then change the parcel status as admin | Page updates live (SSE through Caddy and nginx) |
-| Courier delivers with a photo | Succeeds; after `dc up -d --force-recreate backend` the photo still opens |
-| Merchant webhook to `http://169.254.169.254/` or `http://postgres:5432` | Refused |
-| Assistant (if keys are set) | Answers from the model, not the offline rules |
+| C1 ports | `docker-compose.prod.yml`: every `ports:` reset; only `caddy` publishes 80/443 (CI fails if anything else is published) |
+| C2, C5 dev profile | `docker-compose.prod.yml` fixes `SPRING_PROFILES_ACTIVE: prod`, whatever `.env` says |
+| C3 webhook SSRF | `WEBHOOK_ALLOW_PRIVATE_HOSTS: "false"` forced in prod (and now passed through, default `false`, in `docker-compose.yml`) |
+| C4 secrets | `deploy/env.production.example` has only `CHANGE_ME`; `deploy/preflight.sh` refuses placeholders, short secrets, `$`/quotes |
+| H1 proof photos | `backend/Dockerfile` creates `/data/proofs` owned by `swiftdrop` and sets `PROOF_STORAGE_DIR=/data/proofs`; `docker-compose.yml` mounts the `proofs_data` volume |
+| H2 Secure cookie | HTTPS through Caddy (`deploy/caddy/Caddyfile`); `AUTH_COOKIE_SECURE: "true"` forced in prod |
+| H3 mock API | Frontend build arg `VITE_USE_MOCK_API: "false"` forced in prod |
+| H4 dropped env vars | `docker-compose.yml` now passes `WEBHOOK_ALLOW_PRIVATE_HOSTS`, `EMAIL_VERIFICATION_EXPIRY`, `JAVA_OPTS`, `PROOF_STORAGE_DIR`, `SWIFTDROP_ASSISTANT_TIMEOUT` |
+| H5 memory | `mem_limit` on every service in prod; Redis also gets `--maxmemory 192mb` |
+| H6 Flyway order | `application.yml`: `spring.flyway.out-of-order: true` for every profile |
+| H7 assistant keys | The `SWIFTDROP_ASSISTANT_*` mapping moved from `application-dev.yml` to `application.yml`, so the compose names (`..._API_KEY`) work with any profile |
+| H8 localhost links | `FRONTEND_URL` / `FRONTEND_BASE_URL` required in prod; preflight checks they equal `https://<PUBLIC_HOST>` |
+| M6, M7 nginx | `frontend/nginx.conf`: keeps `X-Forwarded-Proto` from Caddy, `client_max_body_size 6m`, `gzip_proxied any`, `server_tokens off`; `application.yml`: multipart limit 5 MB / 6 MB |
+| M9 Mailpit | Not started in prod (`profiles: [mailpit]`, backend no longer depends on it); real SMTP settings required |
+| Merchant docs page | The curl example uses the site's own address instead of `localhost:8080`; the Swagger link is shown only in dev builds |
 
----
+Still yours to do outside the repository: H9 (Google OAuth origin), the AWS setup (section 3) and backups (section 6).
 
-## 6. Updating a running deployment
+`.env` on the server sets `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`, so a plain `docker compose`
+always includes the production override. Forgetting `-f docker-compose.prod.yml` (which would publish every port and
+run the dev profile) is therefore not possible by accident.
 
-```bash
-cd /opt/swiftdrop
-git pull                                   # compose files / Caddyfile changes
-dc pull                                    # new images (Option A), or: dc build (Option B)
-dc up -d                                   # recreates only what changed
-dc ps && dc logs --tail=100 backend
-docker image prune -f
-```
+## 5. Deployment and updates (GitHub Actions)
 
-- Flyway migrates the database when the backend starts. **Take a backup first** (section 7) when a release adds migrations.
-- Expect about 60 seconds of downtime for the API while the backend restarts (one instance, no rolling update).
-- Rollback: set `IMAGE_TAG=sha-<previous-commit>` in `.env`, then `dc up -d`. A migration that already ran is
-  **not** undone; restore the backup if the old code can't work with the new schema.
-- Optional later: a GitHub Actions job that SSHes in (or uses SSM) and runs the three commands above after `publish`.
+Step by step, including the AWS setup, the GitHub secrets, the smoke tests and rollbacks:
+**[deploy/README.md](deploy/README.md)**.
 
----
+How it works:
 
-## 7. Backups and recovery
+1. Every push to `main` runs CI (tests, image builds). The `publish` job pushes
+   `ghcr.io/<owner>/swiftdrop-{backend,frontend}` with the tags `latest` and `sha-<commit>`.
+2. The `deploy` job (`.github/workflows/deploy.yml`) connects over SSH with a deploy-only key and a pinned host key,
+   copies the compose files and `deploy/` to `/opt/swiftdrop`, and logs the server in to GHCR with the run's own
+   short-lived token.
+3. `deploy/remote-deploy.sh` pins `IMAGE_TAG=sha-<commit>` in `.env`, runs `deploy/preflight.sh`, backs up the
+   database, pulls, recreates, waits for every health check and the public health URL, and rolls back to the
+   previous tag if the new one fails.
+
+The server keeps only `.env`, the Docker volumes and the pre-deploy backups. Deploys never overlap and are never
+cancelled halfway. Manual rollback: Actions > Deploy > Run workflow with `image_tag=sha-<previous-commit>`. A
+migration that already ran is **not** undone; restore the pre-deploy backup if the old code can't work with the new
+schema.
+
+Because GitHub's runners use changing addresses, the Security Group allows SSH (22) from anywhere. Logins are
+key-only. To narrow it later: let the workflow add its runner IP to the Security Group for the duration of the
+run (AWS credentials through GitHub OIDC), or switch to SSM Session Manager.
+
+Without GitHub: clone the repository on the server, set `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml`
+and run `docker compose up -d --build`.
+
+## 6. Backups and recovery
 
 | What | How | Keep |
 |------|-----|------|
@@ -445,42 +218,53 @@ docker image prune -f
 | `.env` | Store a copy in AWS Secrets Manager or a password manager, **not** in git | n/a |
 
 ```bash
-sudo apt -y install awscli
+sudo snap install aws-cli --classic          # Ubuntu 24.04 has no "awscli" apt package
 sudo tee /usr/local/bin/swiftdrop-backup >/dev/null <<'EOF'
 #!/bin/sh
-set -e
+# Nightly PostgreSQL dump to S3. Fails loudly (non-zero exit) instead of uploading an empty file.
+set -eu
+PATH=/usr/local/bin:/usr/bin:/bin:/snap/bin
 cd /opt/swiftdrop
-. ./.env
-f=/tmp/swiftdrop-$(date +%F).sql.gz
-docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" | gzip > "$f"
-aws s3 cp "$f" s3://<backup-bucket>/postgres/ && rm -f "$f"
+f=/tmp/swiftdrop-$(date +%F).sql
+# Credentials come from the container's own environment; .env is not sourced (it isn't shell syntax).
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$f"
+[ -s "$f" ] || { echo "empty dump" >&2; exit 1; }
+gzip -f "$f"
+aws s3 cp "$f.gz" s3://<backup-bucket>/postgres/
+rm -f "$f.gz"
 EOF
 sudo chmod 700 /usr/local/bin/swiftdrop-backup
-echo '30 2 * * * root /usr/local/bin/swiftdrop-backup' | sudo tee /etc/cron.d/swiftdrop-backup
+sudo /usr/local/bin/swiftdrop-backup          # run once by hand: it must finish without errors
+echo '30 2 * * * root /usr/local/bin/swiftdrop-backup >> /var/log/swiftdrop-backup.log 2>&1' | sudo tee /etc/cron.d/swiftdrop-backup
 ```
 
-Restore test (do it once before going live):
+Restore test (do it once before going live), into a scratch database so production is untouched:
 
 ```bash
-gunzip -c swiftdrop-YYYY-MM-DD.sql.gz | dc exec -T postgres psql -U swiftdrop -d swiftdrop
+docker compose exec postgres createdb -U swiftdrop restore_test
+gunzip -c swiftdrop-YYYY-MM-DD.sql.gz | docker compose exec -T postgres psql -q -U swiftdrop -d restore_test
+docker compose exec postgres psql -U swiftdrop -d restore_test -c 'select count(*) from users'
+docker compose exec postgres dropdb -U swiftdrop restore_test
 ```
+
+A real restore goes into an empty `swiftdrop` database with the backend stopped (`docker compose stop backend`).
 
 Redis (sessions, rate limits) and RabbitMQ (in-flight events) need no separate backup. Losing Redis only signs everyone out.
 
 ---
 
-## 8. Operations
+## 7. Operations
 
 | Task | Command |
 |------|---------|
-| Status | `dc ps` |
-| Logs | `dc logs -f --tail=200 backend` |
-| Restart one service | `dc restart backend` |
+| Status | `docker compose ps` |
+| Logs | `docker compose logs -f --tail=200 backend` |
+| Restart one service | `docker compose restart backend` |
 | Disk usage | `df -h && docker system df` |
-| psql shell | `dc exec postgres psql -U swiftdrop -d swiftdrop` |
-| RabbitMQ status | `dc exec rabbitmq rabbitmq-diagnostics status` |
-| RabbitMQ / Mailpit UI | Temporarily add `127.0.0.1:15672:15672` (or `127.0.0.1:8025:8025`) to that service's ports, then `ssh -L 15672:127.0.0.1:15672 ubuntu@<ip>` and open `http://localhost:15672` |
-| Rotate admin password | Change `ADMIN_PASSWORD` in `.env`, then `dc up -d backend` |
+| psql shell | `docker compose exec postgres psql -U swiftdrop -d swiftdrop` |
+| RabbitMQ status | `docker compose exec rabbitmq rabbitmq-diagnostics status` |
+| RabbitMQ UI | `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' swiftdrop-rabbitmq-1`, then `ssh -L 15672:<that-ip>:15672 ubuntu@<ip>` and open `http://localhost:15672` (nothing is published) |
+| Rotate admin password | Change `ADMIN_PASSWORD` in `.env`, then `docker compose up -d backend` |
 
 Monitoring (cheap and enough for one box):
 
@@ -491,7 +275,7 @@ Monitoring (cheap and enough for one box):
 
 ---
 
-## 9. Estimated monthly cost (ap-south-1, on-demand, approximate)
+## 8. Estimated monthly cost (ap-south-1, on-demand, approximate)
 
 | Item | Cost |
 |------|------|
@@ -505,7 +289,7 @@ Monitoring (cheap and enough for one box):
 
 ---
 
-## 10. Limits of a single instance
+## 9. Limits of a single instance
 
 - **Single point of failure**: instance or AZ failure means downtime until it is recovered from a snapshot.
 - **Downtime on every backend deploy** (about a minute).
@@ -518,18 +302,19 @@ with the two app containers on ECS or the existing Helm chart on EKS.
 
 ---
 
-## 11. Checklist
+## 10. Checklist
 
-- [ ] PR: `backend/Dockerfile` creates `/data/proofs` owned by `swiftdrop` (4.1)
-- [ ] PR: `docker-compose.prod.yml` and `deploy/Caddyfile` (4.3, 4.4)
-- [ ] PR (optional): `frontend/nginx.conf` body size and forwarded proto (M6, M7)
-- [ ] Merge to `main` so CI publishes the images
-- [ ] EC2 t3.medium x86, IMDSv2 hop limit 1, Elastic IP, Security Group 22 (my IP) / 80 / 443
+- [x] `backend/Dockerfile` creates `/data/proofs` owned by `swiftdrop` (H1)
+- [x] `docker-compose.prod.yml`, `deploy/caddy/Caddyfile`, `deploy/env.production.example`, `deploy/preflight.sh`
+- [x] `frontend/nginx.conf` body size and forwarded proto (M6, M7); Spring multipart limits
+- [x] Flyway out-of-order and assistant keys work with the `prod` profile (H6, H7)
+- [ ] EC2 t3.medium x86, IMDSv2 hop limit 1, Elastic IP, Security Group 22 / 80 / 443
 - [ ] Docker, log rotation, swap, unattended upgrades
 - [ ] DNS A record resolves to the Elastic IP
-- [ ] Production `.env` with fresh secrets, `SPRING_PROFILES_ACTIVE=prod`, https URLs, `chmod 600`
+- [ ] Production `.env` from `deploy/env.production.example`, `chmod 600`, `sh deploy/preflight.sh` says OK
+- [ ] GitHub secrets `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `EC2_KNOWN_HOSTS`; deploy key in `authorized_keys`
 - [ ] Google OAuth origin added; Gmail app password created
-- [ ] `dc pull && dc up -d`, every service healthy, certificate issued
-- [ ] Smoke tests in 5.4 pass, including the port scan and the photo surviving a recreate
+- [ ] Push to `main`: CI publishes and deploys, every service healthy, certificate issued
+- [ ] Smoke tests in deploy/README.md pass, including the port scan and the photo surviving a recreate
 - [ ] DLM snapshot policy, nightly `pg_dump` to S3, restore tested once
 - [ ] CloudWatch alarms, uptime check, budget alert

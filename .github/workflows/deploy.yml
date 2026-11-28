@@ -1,0 +1,115 @@
+name: Deploy
+
+# Deploys the GHCR images to the EC2 server over SSH (see deploy/README.md, "Automatic deploys").
+#  - Called by CI after "Publish images to GHCR" on every push to main.
+#  - Or by hand: Actions > Deploy > Run workflow, optionally with an older tag (sha-xxxxxxx) to roll back.
+#
+# Secrets (Settings > Secrets and variables > Actions, or the "production" environment):
+#   EC2_HOST         server address (Elastic IP or DNS name)
+#   EC2_USER         SSH user, e.g. ubuntu
+#   EC2_SSH_KEY      private key of a key pair used only by GitHub (its public key in ~/.ssh/authorized_keys)
+#   EC2_KNOWN_HOSTS  output of: ssh-keyscan -t ed25519 <EC2_HOST>   (pins the server's host key)
+# Until EC2_HOST is set, the job is skipped with a notice instead of failing.
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        description: Image tag to deploy (default sha-<commit>)
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Image tag to deploy, e.g. sha-1a2b3c4 to roll back (empty = the selected branch's commit)
+        type: string
+        default: ''
+
+# Never two deploys at once, and never cancel one halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  APP_DIR: /opt/swiftdrop
+
+jobs:
+  deploy:
+    name: Deploy to EC2
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - name: Check configuration
+        id: config
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$EC2_HOST" ]; then
+            echo "::notice::EC2_HOST secret not set: skipping the deploy (see deploy/README.md)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for name in EC2_USER EC2_SSH_KEY EC2_KNOWN_HOSTS; do
+            eval "value=\${$name}"
+            [ -n "$value" ] || { echo "::error::Secret $name is missing"; exit 1; }
+          done
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.config.outputs.enabled == 'true'
+
+      - name: Set up SSH
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host server
+            HostName ${{ secrets.EC2_HOST }}
+            User ${{ secrets.EC2_USER }}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Copy deployment files
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          # Only what the server needs; .env and the data volumes on the server are never touched.
+          tar -czf - docker-compose.yml docker-compose.prod.yml docker-compose.ghcr.yml \
+              deploy/caddy deploy/preflight.sh deploy/remote-deploy.sh deploy/env.production.example \
+            | ssh server "mkdir -p '$APP_DIR' && tar -xzf - -C '$APP_DIR'"
+
+      - name: Deploy
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=${INPUT_TAG:-sha-${GITHUB_SHA::7}}
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          echo "Deploying $tag"
+          # Short-lived registry login (this job's token), so the server stores no long-lived credential.
+          printf '%s' "$REGISTRY_TOKEN" | ssh server "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin > /dev/null"
+          status=0
+          ssh server "sh '$APP_DIR/deploy/remote-deploy.sh' '$tag' '$owner'" || status=$?
+          ssh server "docker logout ghcr.io > /dev/null" || true
+          exit $status
+
+      - name: Clean up
+        if: always() && steps.config.outputs.enabled == 'true'
+        run: rm -f ~/.ssh/deploy_key

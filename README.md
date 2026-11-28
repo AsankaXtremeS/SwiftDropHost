@@ -170,6 +170,16 @@ infra/k8s/deploy.sh --create-kind   # then open http://localhost
 
 Setup, Docker Desktop, real clusters and limits: [docs/kubernetes.md](docs/kubernetes.md).
 
+### Deploy to a server
+
+One AWS EC2 instance with Docker Compose and automatic HTTPS through Caddy. Only ports 80/443 are
+published, and the backend runs with the `prod` profile. Every push to `main` that passes CI is deployed by
+GitHub Actions: images go to GHCR and are pulled on the server over SSH, with a health check and an automatic
+rollback. One-time setup: the server's `.env` (from `deploy/env.production.example`) and four repository
+secrets (`EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `EC2_KNOWN_HOSTS`).
+
+Step by step: [deploy/README.md](deploy/README.md). Background, AWS setup and backups: [HostingPlan.md](HostingPlan.md).
+
 ## Local development
 
 For day-to-day work, run the infrastructure in Docker and the applications on your machine:
@@ -358,11 +368,14 @@ swiftdrop/
 │       ├── routes/                  Router, paths for every screen, feature registry
 │       └── context/  hooks/  types/  utils/
 ├── docs/                            Module guides, API conventions, data model, Kubernetes
+├── deploy/                          Production: Caddyfile, .env template, preflight and deploy scripts, runbook
 ├── docker/                          Additional Docker configuration
 ├── infra/                           Helm chart (helm/swiftdrop) and Kubernetes deploy script (k8s/)
-├── .github/                         CI workflow and PR template
+├── .github/                         CI and deploy workflows, PR template
 ├── docker-compose.yml               Full stack
 ├── docker-compose.dev.yml           Hot-reload override
+├── docker-compose.prod.yml          Production override (one server, HTTPS, no published ports)
+├── docker-compose.ghcr.yml          Optional: run the CI images from GHCR instead of building
 └── .env.example                     Environment template
 ```
 
@@ -440,6 +453,7 @@ only after the correct password): customers and merchants at `/login`, couriers 
 | Merchant portal, API keys, webhooks | [docs/merchant-portal.md](docs/merchant-portal.md) |
 | Service areas and settings | [docs/config.md](docs/config.md) |
 | AI assistant | [docs/assistant.md](docs/assistant.md), [docs/assistant-eval.md](docs/assistant-eval.md) |
+| Production on one server | [deploy/README.md](deploy/README.md), [HostingPlan.md](HostingPlan.md) |
 | Kubernetes deployment | [docs/kubernetes.md](docs/kubernetes.md) |
 
 ## Contributing

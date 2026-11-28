@@ -1,0 +1,95 @@
+# Production on one host (see deploy/README.md). Layered on top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# The production .env sets COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml, so on the server
+# a plain "docker compose ..." always includes this file.
+#
+# What this changes compared to local development:
+#   - Only Caddy publishes ports (80/443, automatic HTTPS). Database, Redis, RabbitMQ, backend and
+#     nginx are reachable only on the private Docker network.
+#   - The backend runs with the "prod" profile (no Swagger, no dev demo endpoints or seed data,
+#     webhooks to private addresses refused), whatever SPRING_PROFILES_ACTIVE says in .env.
+#   - The frontend is always built with the real API (VITE_USE_MOCK_API=false).
+#   - Mailpit is not started; real SMTP settings are required.
+#   - Every service has a memory limit, so the JVM can't starve the others.
+#
+# Needs Docker Compose 2.24 or newer (!reset / !override).
+
+services:
+  postgres:
+    ports: !reset []
+    mem_limit: 768m
+
+  rabbitmq:
+    ports: !reset []
+    mem_limit: 512m
+
+  redis:
+    ports: !reset []
+    mem_limit: 256m
+    # Same as docker-compose.yml plus a memory cap below the container limit. Every key expires,
+    # so under pressure Redis evicts the oldest instead of being killed.
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes --maxmemory 192mb --maxmemory-policy volatile-lru"]
+
+  # Local SMTP catcher: not used in production. Only starts with "--profile mailpit".
+  mailpit:
+    profiles: ["mailpit"]
+    ports: !reset []
+    mem_limit: 64m
+
+  backend:
+    ports: !reset []
+    mem_limit: 1536m                 # JVM heap = 75% of this
+    environment:
+      SPRING_PROFILES_ACTIVE: prod   # fixed: the dev profile must never run on a server
+      WEBHOOK_ALLOW_PRIVATE_HOSTS: "false"
+      AUTH_COOKIE_SECURE: "true"
+      RATE_LIMIT_ENABLED: "true"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      FRONTEND_URL: ${FRONTEND_URL:?set FRONTEND_URL=https://<your-domain> in .env}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?set FRONTEND_BASE_URL=https://<your-domain> in .env}
+      MAIL_HOST: ${MAIL_HOST:?set MAIL_HOST in .env (e.g. smtp.gmail.com)}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
+      MAIL_USERNAME: ${MAIL_USERNAME:?set MAIL_USERNAME in .env}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:?set MAIL_PASSWORD in .env}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      args:
+        VITE_USE_MOCK_API: "false"   # never ship the sample data
+    ports: !reset []
+    mem_limit: 128m
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST=<your-domain> in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"                # HTTP/3
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro    # a folder, not the file: an updated Caddyfile is seen after "caddy reload"
+      - caddy_data:/data             # certificates: keep this volume, or Let's Encrypt rate limits bite
+      - caddy_config:/config
+    mem_limit: 128m
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:

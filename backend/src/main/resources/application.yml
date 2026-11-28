@@ -20,6 +20,15 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # Members create migrations in parallel (V6_003, V7_002, V10_001, ...). Allow a lower version
+    # merged later to be applied after a higher one, instead of refusing to start.
+    out-of-order: ${SPRING_FLYWAY_OUT_OF_ORDER:true}
+
+  servlet:
+    multipart:
+      # Courier proof photos are accepted up to 5 MB (LocalFileProofStorage.MAX_UPLOAD_BYTES).
+      max-file-size: 5MB
+      max-request-size: 6MB
 
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
@@ -164,6 +173,21 @@ swiftdrop:
     session:          { requests: 120, window: 1m }   # POST /auth/refresh, /auth/logout
     failed-logins-per-account-and-ip: { requests: 5, window: 15m }
     failed-logins-per-account:        { requests: 20, window: 1h }
+  # AI assistant. Empty key = basic mode (offline rules). Fallbacks are tried in order when the main
+  # model fails (e.g. its free quota is used up).
+  assistant:
+    provider: ${SWIFTDROP_ASSISTANT_PROVIDER:rules}
+    api-key: ${SWIFTDROP_ASSISTANT_API_KEY:}
+    model: ${SWIFTDROP_ASSISTANT_MODEL:}
+    base-url: ${SWIFTDROP_ASSISTANT_BASE_URL:}
+    # Per model call; a model that takes longer hands over to the next one.
+    timeout: ${SWIFTDROP_ASSISTANT_TIMEOUT:15s}
+    openrouter:
+      api-key: ${SWIFTDROP_ASSISTANT_OPENROUTER_API_KEY:}
+      model: ${SWIFTDROP_ASSISTANT_OPENROUTER_MODEL:}
+    grok:
+      api-key: ${SWIFTDROP_ASSISTANT_GROK_API_KEY:}
+      model: ${SWIFTDROP_ASSISTANT_GROK_MODEL:}
   bootstrap:
     # The one DISPATCHER_ADMIN account. Required; synced to these values on every startup
     # (AdminAccountInitializer). Never commit a real password.

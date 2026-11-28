@@ -1,0 +1,16 @@
+# TLS front door for production (docker-compose.prod.yml). PUBLIC_HOST comes from .env.
+# Caddy gets and renews the Let's Encrypt certificate itself and redirects HTTP to HTTPS.
+{$PUBLIC_HOST} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# The frontend nginx serves the React app and proxies /api (REST + SSE live tracking) to the
+	# backend. nginx already compresses responses, so there is no "encode" here. Caddy flushes
+	# text/event-stream responses immediately, so live tracking is not buffered.
+	reverse_proxy frontend:80
+}

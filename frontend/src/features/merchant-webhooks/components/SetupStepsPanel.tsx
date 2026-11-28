@@ -1,7 +1,12 @@
 import { ExternalLink } from 'lucide-react';
 import SectionCard from '../../shared-parcels/components/SectionCard';
+import { API_BASE_URL, IS_DEV } from '../../../utils/env';
 
-const CURL_EXAMPLE = `curl -X POST http://localhost:8080/api/v1/orders ^
+// The API lives on the same origin as the web app (nginx proxies /api), so the example uses the
+// address the merchant is looking at instead of a fixed host.
+const ORDERS_URL = `${typeof window === 'undefined' ? '' : window.location.origin}${API_BASE_URL}/orders`;
+
+const CURL_EXAMPLE = `curl -X POST ${ORDERS_URL} ^
   -H "Content-Type: application/json" ^
   -H "X-API-Key: your-api-key" ^
   -d "{\\"externalOrderReference\\":\\"STORE-10042\\",\\"pickupAddress\\":{...},\\"dropoffAddress\\":{...},\\"parcelType\\":\\"PARCEL\\",\\"weightKg\\":2}"`;
@@ -46,16 +51,19 @@ export default function SetupStepsPanel() {
       </ol>
 
       <div className="mt-6 border-t border-slate-200 pt-5">
-        <a
-          href="/swagger-ui.html"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-brand-700 hover:text-brand-800"
-        >
-          Open Swagger API documentation
-          <ExternalLink className="size-4" aria-hidden="true" />
-        </a>
-        <p className="mt-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">
+        {/* Swagger UI only exists with the backend's dev profile; production builds hide the link. */}
+        {IS_DEV && (
+          <a
+            href="/swagger-ui.html"
+            target="_blank"
+            rel="noreferrer"
+            className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-brand-700 hover:text-brand-800"
+          >
+            Open Swagger API documentation
+            <ExternalLink className="size-4" aria-hidden="true" />
+          </a>
+        )}
+        <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">
           Use the sandbox or a development endpoint while testing. Never expose your API key in
           browser code or commit it to source control.
         </p>

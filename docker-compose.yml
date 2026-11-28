@@ -8,6 +8,9 @@
 #
 # Only infrastructure (run backend/frontend on your machine):
 #   docker compose up -d postgres rabbitmq redis mailpit
+#
+# This file is for LOCAL DEVELOPMENT: every port is published and the backend defaults to the dev
+# profile. On a server, always layer docker-compose.prod.yml on top (see deploy/README.md).
 
 name: swiftdrop
 
@@ -90,6 +93,7 @@ services:
       JWT_EXPIRY: ${JWT_EXPIRY:-900}
       API_KEY_PEPPER: ${API_KEY_PEPPER:?set API_KEY_PEPPER in .env (min 32 chars)}
       WEBHOOK_SECRET_KEY: ${WEBHOOK_SECRET_KEY:?set WEBHOOK_SECRET_KEY in .env (min 32 chars)}
+      WEBHOOK_ALLOW_PRIVATE_HOSTS: ${WEBHOOK_ALLOW_PRIVATE_HOSTS:-false}
       WEBHOOK_RETRY_DELAY_1: ${WEBHOOK_RETRY_DELAY_1:-1m}
       WEBHOOK_RETRY_DELAY_2: ${WEBHOOK_RETRY_DELAY_2:-5m}
       WEBHOOK_RETRY_DELAY_3: ${WEBHOOK_RETRY_DELAY_3:-30m}
@@ -102,6 +106,7 @@ services:
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       PASSWORD_RESET_EXPIRY: ${PASSWORD_RESET_EXPIRY:-1800}
+      EMAIL_VERIFICATION_EXPIRY: ${EMAIL_VERIFICATION_EXPIRY:-86400}
       REFRESH_TOKEN_EXPIRY_REMEMBER_ME: ${REFRESH_TOKEN_EXPIRY_REMEMBER_ME:-2592000}
       REFRESH_TOKEN_EXPIRY_SESSION: ${REFRESH_TOKEN_EXPIRY_SESSION:-86400}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -123,12 +128,18 @@ services:
       SWIFTDROP_ASSISTANT_API_KEY: ${SWIFTDROP_ASSISTANT_API_KEY:-}
       SWIFTDROP_ASSISTANT_MODEL: ${SWIFTDROP_ASSISTANT_MODEL:-}
       SWIFTDROP_ASSISTANT_BASE_URL: ${SWIFTDROP_ASSISTANT_BASE_URL:-}
+      SWIFTDROP_ASSISTANT_TIMEOUT: ${SWIFTDROP_ASSISTANT_TIMEOUT:-15s}
       SWIFTDROP_ASSISTANT_OPENROUTER_API_KEY: ${SWIFTDROP_ASSISTANT_OPENROUTER_API_KEY:-}
       SWIFTDROP_ASSISTANT_OPENROUTER_MODEL: ${SWIFTDROP_ASSISTANT_OPENROUTER_MODEL:-}
       SWIFTDROP_ASSISTANT_GROK_API_KEY: ${SWIFTDROP_ASSISTANT_GROK_API_KEY:-}
       SWIFTDROP_ASSISTANT_GROK_MODEL: ${SWIFTDROP_ASSISTANT_GROK_MODEL:-}
+      # Heap = 75% of the container's memory limit (set by docker-compose.prod.yml).
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0}
+      PROOF_STORAGE_DIR: /data/proofs
     ports:
       - "${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - proofs_data:/data/proofs   # courier proof-of-delivery photos
     depends_on:
       postgres:
         condition: service_healthy
@@ -162,3 +173,4 @@ volumes:
   postgres_data:
   rabbitmq_data:
   redis_data:
+  proofs_data:

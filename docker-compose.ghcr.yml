@@ -1,0 +1,18 @@
+# Optional: run the images CI publishes to GitHub Container Registry instead of building on the server.
+# CI (.github/workflows/ci.yml, job "publish") pushes ghcr.io/<owner>/swiftdrop-{backend,frontend}
+# on every push to main, built with VITE_USE_MOCK_API=false.
+#
+# In the server's .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml:docker-compose.ghcr.yml
+#   GHCR_OWNER=<github user or org, lowercase>
+#   IMAGE_TAG=latest              # or sha-<commit> to pin / roll back a release
+# Then: docker compose pull && docker compose up -d
+
+services:
+  backend:
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER in .env}/swiftdrop-backend:${IMAGE_TAG:-latest}
+    build: !reset null
+
+  frontend:
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER in .env}/swiftdrop-frontend:${IMAGE_TAG:-latest}
+    build: !reset null
