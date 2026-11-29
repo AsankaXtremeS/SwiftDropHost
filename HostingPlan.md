@@ -6,6 +6,9 @@ on **one EC2 instance** with Docker Compose, behind HTTPS on a real domain.
 The plan reuses what the repo already has: `docker-compose.yml`, the two Dockerfiles, `frontend/nginx.conf`,
 and the CI job that publishes images to GHCR. Kubernetes/Helm (`infra/`) is **not** used here.
 
+> Sized for a paid t3.medium (4 GB, about $40/month). For the **AWS Free Tier** (m7i-flex.large or t3.small,
+> DuckDNS instead of a domain) see [deploy/FREE_TIER.md](deploy/FREE_TIER.md).
+
 ---
 
 ## 1. Target architecture

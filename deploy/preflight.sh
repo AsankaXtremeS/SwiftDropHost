@@ -102,6 +102,15 @@ if [ "$(get MAIL_HOST)" = "smtp.gmail.com" ]; then
     esac
 fi
 
+# A 2 GB instance can't hold the 4 GB defaults of docker-compose.prod.yml (the backend alone may take 1.5 GB).
+mem_mb=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
+if [ -n "$mem_mb" ] && [ "$mem_mb" -lt 3500 ] && [ -z "$(get BACKEND_MEM_LIMIT)" ]; then
+    warn "This server has ${mem_mb} MB of RAM: uncomment the 'Small instance' block of deploy/env.production.example in $env_file"
+fi
+if [ -n "$mem_mb" ] && [ "$mem_mb" -lt 3500 ] && ! awk 'NR > 1 { found = 1 } END { exit !found }' /proc/swaps 2>/dev/null; then
+    warn "No swap on a ${mem_mb} MB server; add a 2 GB swap file (deploy/README.md, section 1)"
+fi
+
 perms=$(stat -c %a "$env_file" 2>/dev/null)
 [ -n "$perms" ] && [ "$perms" != "600" ] && [ "$perms" != "400" ] && warn "$env_file is readable by other users; run: chmod 600 $env_file"
 

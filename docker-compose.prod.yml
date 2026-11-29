@@ -14,23 +14,32 @@
 #   - Mailpit is not started; real SMTP settings are required.
 #   - Every service has a memory limit, so the JVM can't starve the others.
 #
+# Memory: the defaults below suit a 4 GB instance (t3.medium). On a 2 GB free-tier instance
+# (t3.small) set the *_MEM_LIMIT values from the "Small instance" block of deploy/env.production.example.
+#
 # Needs Docker Compose 2.24 or newer (!reset / !override).
 
 services:
   postgres:
     ports: !reset []
-    mem_limit: 768m
+    mem_limit: ${POSTGRES_MEM_LIMIT:-768m}
+    # PostgreSQL's own defaults unless .env lowers them for a small instance.
+    command: ["postgres", "-c", "shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-100}"]
 
   rabbitmq:
     ports: !reset []
-    mem_limit: 512m
+    mem_limit: ${RABBITMQ_MEM_LIMIT:-512m}
+    environment:
+      # Small instance: "+S 1:1 +sbwt none +sbwtdcpu none +sbwtdio none" (one scheduler, no busy-waiting,
+      # which saves the CPU credits of burstable t3 instances).
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: ${RABBITMQ_ERL_ARGS:-}
 
   redis:
     ports: !reset []
-    mem_limit: 256m
+    mem_limit: ${REDIS_MEM_LIMIT:-256m}
     # Same as docker-compose.yml plus a memory cap below the container limit. Every key expires,
     # so under pressure Redis evicts the oldest instead of being killed.
-    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes --maxmemory 192mb --maxmemory-policy volatile-lru"]
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-192mb} --maxmemory-policy volatile-lru"]
 
   # Local SMTP catcher: not used in production. Only starts with "--profile mailpit".
   mailpit:
@@ -40,7 +49,7 @@ services:
 
   backend:
     ports: !reset []
-    mem_limit: 1536m                 # JVM heap = 75% of this
+    mem_limit: ${BACKEND_MEM_LIMIT:-1536m}   # JVM heap = MaxRAMPercentage (JAVA_OPTS) of this
     environment:
       SPRING_PROFILES_ACTIVE: prod   # fixed: the dev profile must never run on a server
       WEBHOOK_ALLOW_PRIVATE_HOSTS: "false"
@@ -70,7 +79,7 @@ services:
       args:
         VITE_USE_MOCK_API: "false"   # never ship the sample data
     ports: !reset []
-    mem_limit: 128m
+    mem_limit: ${FRONTEND_MEM_LIMIT:-128m}
 
   caddy:
     image: caddy:2.10-alpine
@@ -85,7 +94,7 @@ services:
       - ./deploy/caddy:/etc/caddy:ro    # a folder, not the file: an updated Caddyfile is seen after "caddy reload"
       - caddy_data:/data             # certificates: keep this volume, or Let's Encrypt rate limits bite
       - caddy_config:/config
-    mem_limit: 128m
+    mem_limit: ${CADDY_MEM_LIMIT:-128m}
     depends_on:
       frontend:
         condition: service_healthy

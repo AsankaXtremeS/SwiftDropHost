@@ -5,6 +5,10 @@ Docker Compose. GitHub Actions tests every push. On `main` it publishes the imag
 Registry (GHCR) and deploys them to the server over SSH. Background, AWS details, backups and costs:
 [../HostingPlan.md](../HostingPlan.md).
 
+> **AWS Free Tier, no domain?** Follow [FREE_TIER.md](FREE_TIER.md) instead: same pipeline on a free-plan instance
+> (m7i-flex.large for a short demo, t3.small with smaller memory limits for months), a free DuckDNS host name,
+> Windows (PowerShell) commands and a teardown checklist.
+
 ```
 git push main ─▶ CI: tests ─▶ images ghcr.io/<owner>/swiftdrop-*:sha-<commit> ─▶ deploy over SSH
                                                                                      │
