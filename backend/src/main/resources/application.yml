@@ -107,6 +107,9 @@ springdoc:
     enabled: false
 
 swiftdrop:
+  # Demo accounts, zones, pricing and parcels from db/seed/sample-data.sql, added once on startup.
+  seed:
+    sample-data: ${SWIFTDROP_SEED_SAMPLE_DATA:false}
   jwt:
     secret: ${JWT_SECRET}
     # Access tokens are short-lived; the browser renews them silently with the session cookie.

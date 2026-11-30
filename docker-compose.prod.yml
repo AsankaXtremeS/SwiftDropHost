@@ -55,6 +55,8 @@ services:
       WEBHOOK_ALLOW_PRIVATE_HOSTS: "false"
       AUTH_COOKIE_SECURE: "true"
       RATE_LIMIT_ENABLED: "true"
+      # Demo data (db/seed/sample-data.sql), added once; a no-op after that. Set false in .env to turn off.
+      SWIFTDROP_SEED_SAMPLE_DATA: ${SWIFTDROP_SEED_SAMPLE_DATA:-true}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
       FRONTEND_URL: ${FRONTEND_URL:?set FRONTEND_URL=https://<your-domain> in .env}
