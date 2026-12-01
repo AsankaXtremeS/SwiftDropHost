@@ -6,6 +6,13 @@ import static org.mockito.Mockito.when;
 import com.swiftdrop.dispatch.model.Courier;
 import com.swiftdrop.dispatch.repository.CourierRepository;
 import com.swiftdrop.dispatch.repository.DeliveryAssignmentRepository;
+import com.swiftdrop.dispatch.repository.OpenAssignmentCourier;
+import com.swiftdrop.common.security.Role;
+import com.swiftdrop.user.api.UserApi;
+import com.swiftdrop.user.api.UserSummary;
+import com.swiftdrop.user.model.AccountStatus;
+import java.time.Instant;
+import java.util.Set;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +31,7 @@ class AssignmentLookupServiceTest {
 
     @Mock private DeliveryAssignmentRepository assignments;
     @Mock private CourierRepository couriers;
+    @Mock private UserApi userApi;
     @InjectMocks private AssignmentLookupService lookup;
 
     @Test
@@ -66,5 +74,27 @@ class AssignmentLookupServiceTest {
 
         assertThat(lookup.findCourierId(COURIER_USER)).contains(courierId);
         assertThat(lookup.findCourierId(PARCEL)).isEmpty();
+    }
+
+    @Test
+    void reportsTheCourierHoldingTheParcel() {
+        Courier courier = new Courier();
+        UUID courierId = UUID.randomUUID();
+        courier.setId(courierId);
+        courier.setVehicleType("Motorbike");
+        courier.setVehicleRegistration("WP BCD-1234");
+        when(assignments.findOpenCouriersByParcelIds(Set.of(PARCEL)))
+                .thenReturn(List.of(new OpenAssignmentCourier(PARCEL, COURIER_USER)));
+        when(assignments.findOpenCouriersByParcelIds(Set.of(OTHER_PARCEL))).thenReturn(List.of());
+        when(couriers.findByUserId(COURIER_USER)).thenReturn(Optional.of(courier));
+        when(userApi.findUser(COURIER_USER)).thenReturn(Optional.of(new UserSummary(COURIER_USER, "Ramesh Perera",
+                "ramesh@example.com", "+94771112233", Role.COURIER, AccountStatus.ACTIVE, true, Instant.now())));
+
+        var current = lookup.currentCourier(PARCEL).orElseThrow();
+        assertThat(current.courierId()).isEqualTo(courierId);
+        assertThat(current.name()).isEqualTo("Ramesh Perera");
+        assertThat(current.phone()).isEqualTo("+94771112233");
+        assertThat(current.vehicle()).isEqualTo("Motorbike · WP BCD-1234");
+        assertThat(lookup.currentCourier(OTHER_PARCEL)).isEmpty();
     }
 }

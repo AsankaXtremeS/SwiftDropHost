@@ -5,7 +5,12 @@ import Button from '../../../components/ui/Button';
 import Spinner from '../../../components/ui/Spinner';
 import { bookingApi } from '../../../api/booking';
 import { getErrorMessage } from '../../../api/errors';
-import type { BookingConfirmation, BookingRequest, FeeEstimate } from '../../../types/booking';
+import type {
+  BookingApi,
+  BookingConfirmation,
+  BookingRequest,
+  FeeEstimate,
+} from '../../../types/booking';
 
 function formatLkr(amount: number): string {
   return new Intl.NumberFormat('en-LK', { style: 'currency', currency: 'LKR' }).format(amount);
@@ -15,9 +20,16 @@ interface ReviewStepProps {
   booking: BookingRequest;
   onBack: () => void;
   onBooked: (confirmation: BookingConfirmation) => void;
+  /** Where the estimate and booking go; the customer booking API unless given (admin "Add Parcel"). */
+  api?: BookingApi;
 }
 
-export default function ReviewStep({ booking, onBack, onBooked }: ReviewStepProps) {
+export default function ReviewStep({
+  booking,
+  onBack,
+  onBooked,
+  api = bookingApi,
+}: ReviewStepProps) {
   const [estimate, setEstimate] = useState<FeeEstimate | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -26,7 +38,7 @@ export default function ReviewStep({ booking, onBack, onBooked }: ReviewStepProp
 
   useEffect(() => {
     let active = true;
-    bookingApi
+    api
       .estimate(booking)
       .then((result) => {
         if (!active) return;
@@ -39,7 +51,7 @@ export default function ReviewStep({ booking, onBack, onBooked }: ReviewStepProp
     return () => {
       active = false;
     };
-  }, [booking, attempt]);
+  }, [api, booking, attempt]);
 
   function retry() {
     setLoadError(null);
@@ -51,7 +63,7 @@ export default function ReviewStep({ booking, onBack, onBooked }: ReviewStepProp
     setSubmitError(null);
     setSubmitting(true);
     try {
-      onBooked(await bookingApi.book(booking));
+      onBooked(await api.book(booking));
     } catch (err) {
       setSubmitError(getErrorMessage(err));
     } finally {

@@ -2,7 +2,7 @@ import { CalendarDays, CircleX, Download, PackageOpen, Plus, Search } from 'luci
 import { useEffect, useState, type ReactNode } from 'react';
 import { generatePath, useNavigate } from 'react-router';
 import { parcelsApi } from '../../../api/parcels';
-import { MOCK_ADMIN_AREAS } from '../../../api/mock/mockParcelsApi';
+import { serviceAreasApi } from '../../../api/serviceAreas';
 import StateView from '../../../components/feedback/StateView';
 import AdminParcelPanel from '../components/AdminParcelPanel';
 import Pagination from '../../shared-parcels/components/Pagination';
@@ -10,6 +10,7 @@ import RowMenu from '../../shared-parcels/components/RowMenu';
 import StatusPill from '../../shared-parcels/components/StatusPill';
 import { adminStatusVisual, isUnassigned } from '../../shared-parcels/components/statusVisuals';
 import Button from '../../../components/ui/Button';
+import ButtonLink from '../../../components/ui/ButtonLink';
 import { inputClasses } from '../../../components/ui/fieldStyles';
 import { PATHS } from '../../../routes/paths';
 import { useApiData } from '../../shared-parcels/useApiData';
@@ -112,7 +113,7 @@ export default function ParcelListPage() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<ParcelStatusCode | ''>('');
-  const [area, setArea] = useState('');
+  const [zoneId, setZoneId] = useState('');
   const [dateRange, setDateRange] = useState<DateRange>('ALL');
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -132,13 +133,15 @@ export default function ParcelListPage() {
     tab,
     search: search || undefined,
     status: status || undefined,
-    area: area || undefined,
+    zoneId: zoneId || undefined,
     createdFrom: range?.days !== undefined ? isoDay(range.days) : undefined,
     page,
     size: PAGE_SIZE,
   };
   const counts = useApiData('admin-counts', () => parcelsApi.getAdminCounts());
   const list = useApiData(JSON.stringify(filters), () => parcelsApi.listAdminParcels(filters));
+  // Service areas (delivery zones) for the filter, from the dispatch module (Member 6).
+  const zones = useApiData('service-areas', () => serviceAreasApi.list({ size: 100 }));
   const rows = list.status === 'success' ? list.data.content : [];
 
   // Show the first parcel in the side panel (large screens) until the admin picks one.
@@ -180,14 +183,10 @@ export default function ParcelListPage() {
             </p>
           </div>
           <div className="flex gap-3">
-            <Button
-              className="bg-brand-800 hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-100"
-              disabled
-              title="Adding parcels from the admin portal is not available yet"
-            >
+            <ButtonLink to={PATHS.adminParcelNew} className="bg-brand-800 hover:bg-brand-900">
               <Plus className="size-4" aria-hidden="true" />
               Add Parcel
-            </Button>
+            </ButtonLink>
             <Button
               variant="outline"
               disabled={rows.length === 0}
@@ -266,15 +265,16 @@ export default function ParcelListPage() {
             <FilterSelect
               id="parcels-area"
               label="Service Area"
-              value={area}
-              onChange={(value) => changeFilter(() => setArea(value))}
+              value={zoneId}
+              onChange={(value) => changeFilter(() => setZoneId(value))}
             >
               <option value="">All Areas</option>
-              {MOCK_ADMIN_AREAS.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
+              {zones.status === 'success' &&
+                zones.data.content.map((zone) => (
+                  <option key={zone.id} value={zone.id}>
+                    {zone.name}
+                  </option>
+                ))}
             </FilterSelect>
             <div>
               <label
@@ -447,7 +447,15 @@ export default function ParcelListPage() {
       {/* Details beside the list on xl screens (smaller screens use the detail page). */}
       {panelId && (
         <aside className="hidden self-start overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs xl:sticky xl:top-20 xl:block xl:h-[calc(100vh-6rem)]">
-          <AdminParcelPanel key={panelId} parcelId={panelId} onClose={close} />
+          <AdminParcelPanel
+            key={panelId}
+            parcelId={panelId}
+            onClose={close}
+            onChanged={() => {
+              list.reload();
+              counts.reload();
+            }}
+          />
         </aside>
       )}
     </div>

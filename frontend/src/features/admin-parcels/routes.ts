@@ -6,6 +6,7 @@ import type { FeatureRoutes } from '../../routes/types';
 const routes: FeatureRoutes = {
   admin: [
     { path: PATHS.adminParcels, page: () => import('./pages/ParcelListPage') },
+    { path: PATHS.adminParcelNew, page: () => import('./pages/AddParcelPage') },
     { path: PATHS.adminParcelDetail, page: () => import('./pages/ParcelDetailPage') },
   ],
 };

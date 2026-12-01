@@ -8,6 +8,7 @@ import static com.swiftdrop.parcel.repository.ParcelSpecifications.deliveredTo;
 import static com.swiftdrop.parcel.repository.ParcelSpecifications.hasStatus;
 import static com.swiftdrop.parcel.repository.ParcelSpecifications.idIn;
 import static com.swiftdrop.parcel.repository.ParcelSpecifications.idNotIn;
+import static com.swiftdrop.parcel.repository.ParcelSpecifications.inZone;
 import static com.swiftdrop.parcel.repository.ParcelSpecifications.none;
 import static com.swiftdrop.parcel.repository.ParcelSpecifications.ownedByCustomer;
 
@@ -15,23 +16,32 @@ import com.swiftdrop.common.exception.NotFoundException;
 import com.swiftdrop.merchant.dto.response.MerchantResponse;
 import com.swiftdrop.merchant.model.MerchantApprovalStatus;
 import com.swiftdrop.merchant.service.MerchantService;
+import com.swiftdrop.parcel.dto.AssignedCourier;
+import com.swiftdrop.parcel.dto.ParcelDetailsUpdate;
 import com.swiftdrop.parcel.dto.request.AdminParcelFilter;
 import com.swiftdrop.parcel.dto.request.AdminParcelTab;
 import com.swiftdrop.parcel.dto.request.CustomerParcelFilter;
+import com.swiftdrop.parcel.dto.request.UpdateParcelRequest;
+import com.swiftdrop.parcel.dto.response.AdminParcelNoteResponse;
 import com.swiftdrop.parcel.dto.response.AdminParcelDetailResponse;
 import com.swiftdrop.parcel.dto.response.AdminParcelRowResponse;
 import com.swiftdrop.parcel.dto.response.CustomerParcelDetailResponse;
 import com.swiftdrop.parcel.dto.response.CustomerParcelSummaryResponse;
 import com.swiftdrop.parcel.mapper.ParcelViewMapper;
 import com.swiftdrop.parcel.model.Parcel;
+import com.swiftdrop.parcel.model.ParcelNote;
 import com.swiftdrop.parcel.model.ParcelStatusCode;
+import com.swiftdrop.parcel.repository.ParcelNoteRepository;
 import com.swiftdrop.parcel.repository.ParcelRepository;
 import com.swiftdrop.parcel.repository.ParcelStatusHistoryRepository;
+import com.swiftdrop.user.api.UserApi;
+import com.swiftdrop.user.api.UserSummary;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,6 +83,8 @@ public class ParcelViewService {
     private final ParcelService parcelService;
     private final MerchantService merchantService;
     private final ObjectProvider<DispatchStateLookup> dispatchStateLookup;
+    private final ParcelNoteRepository noteRepository;
+    private final UserApi userApi;
 
     // ---- Customer ----------------------------------------------------------------------------
 
@@ -156,6 +168,9 @@ public class ParcelViewService {
         if (StringUtils.hasText(filter.area())) {
             spec = spec.and(deliveredTo(filter.area()));
         }
+        if (filter.zoneId() != null) {
+            spec = spec.and(inZone(filter.zoneId()));
+        }
         return parcelRepository.findAll(spec, PageRequest.of(page, size, NEWEST_FIRST))
                 .map(parcel -> ParcelViewMapper.toAdminRow(parcel, merchantNames.get(parcel.getMerchantId()),
                         dispatchState(parcel, assigned)));
@@ -168,7 +183,81 @@ public class ParcelViewService {
                 .orElseThrow(() -> new NotFoundException("Parcel not found"));
         String merchantName = parcel.getMerchantId() == null ? null : merchantNames().get(parcel.getMerchantId());
         return ParcelViewMapper.toAdminDetail(parcel, merchantName, dispatchState(parcel, assignedParcelIds()),
-                statusHistoryRepository.findByParcelIdOrderByChangedAtAsc(parcelId));
+                currentCourier(parcelId), statusHistoryRepository.findByParcelIdOrderByChangedAtAsc(parcelId),
+                notes(parcelId));
+    }
+
+    /**
+     * Admin edit of a parcel that hasn't been picked up: recipient contact, contents and instructions.
+     *
+     * @throws NotFoundException if there is no parcel with this id
+     * @throws com.swiftdrop.common.exception.ConflictException if it was already picked up
+     */
+    @Transactional
+    public AdminParcelDetailResponse updateForAdmin(UUID parcelId, UpdateParcelRequest request) {
+        parcelService.updateDetails(parcelId, toUpdate(request));
+        return getForAdmin(parcelId);
+    }
+
+    /**
+     * The customer's edit of their own parcel before pickup.
+     *
+     * @throws NotFoundException if there is no such parcel or it belongs to someone else
+     * @throws com.swiftdrop.common.exception.ConflictException if it was already picked up
+     */
+    @Transactional
+    public CustomerParcelDetailResponse updateForCustomer(UUID customerUserId, UUID parcelId,
+                                                          UpdateParcelRequest request) {
+        Parcel parcel = parcelRepository.findById(parcelId)
+                .filter(found -> customerUserId.equals(found.getCustomerUserId()))
+                .orElseThrow(() -> new NotFoundException("Delivery not found"));
+        parcelService.updateDetails(parcelId, toUpdate(request));
+        return getForCustomer(customerUserId, parcel.getTrackingNumber());
+    }
+
+    /**
+     * Adds an internal note to the parcel, signed by the admin.
+     *
+     * @throws NotFoundException if there is no parcel with this id
+     */
+    @Transactional
+    public AdminParcelNoteResponse addNote(UUID parcelId, UUID authorUserId, String text) {
+        if (!parcelRepository.existsById(parcelId)) {
+            throw new NotFoundException("Parcel not found");
+        }
+        ParcelNote note = new ParcelNote();
+        note.setParcelId(parcelId);
+        note.setAuthorUserId(authorUserId);
+        note.setText(text.trim());
+        ParcelNote saved = noteRepository.saveAndFlush(note);
+        return new AdminParcelNoteResponse(saved.getId(), authorName(authorUserId), saved.getText(),
+                saved.getCreatedAt());
+    }
+
+    private static ParcelDetailsUpdate toUpdate(UpdateParcelRequest request) {
+        return new ParcelDetailsUpdate(request.recipientName(), request.recipientPhone(),
+                request.contentDescription(), request.deliveryInstructions());
+    }
+
+    /** The parcel's notes, oldest first, with each author's name. */
+    private List<AdminParcelNoteResponse> notes(UUID parcelId) {
+        List<ParcelNote> notes = noteRepository.findByParcelIdOrderByCreatedAtAsc(parcelId);
+        Map<UUID, String> names = new HashMap<>();
+        return notes.stream()
+                .map(note -> new AdminParcelNoteResponse(note.getId(),
+                        names.computeIfAbsent(note.getAuthorUserId(), this::authorName), note.getText(),
+                        note.getCreatedAt()))
+                .toList();
+    }
+
+    private String authorName(UUID userId) {
+        return userApi.findUser(userId).map(UserSummary::fullName).orElse("Admin");
+    }
+
+    /** The courier of the parcel's open assignment, from the dispatch module; {@code null} if none. */
+    private AssignedCourier currentCourier(UUID parcelId) {
+        DispatchStateLookup lookup = dispatchStateLookup.getIfAvailable();
+        return lookup == null ? null : lookup.currentCourier(parcelId).orElse(null);
     }
 
     /** Parcels with an open courier assignment, or {@code null} while the dispatch module can't tell. */

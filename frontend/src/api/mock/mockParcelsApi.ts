@@ -1,8 +1,11 @@
 import type {
+  Address,
   AdminParcelCounts,
   AdminParcelDetail,
+  AdminParcelNote,
   AdminParcelFilters,
   AdminParcelTab,
+  AssignedCourier,
   CustomerParcelDetail,
   CustomerParcelFilters,
   CustomerParcelSummary,
@@ -10,10 +13,12 @@ import type {
   Paged,
   ParcelsApi,
   ParcelType,
+  ParcelUpdate,
   StatusCounts,
   StatusHistoryItem,
 } from '../../types/parcel';
 import type { ParcelStatusCode } from '../../types/tracking';
+import { ApiRequestError } from '../errors';
 import { delay } from './delay';
 
 /** Sample data for the parcel screens until the backend endpoints exist. */
@@ -270,7 +275,7 @@ function customerDetail(sample: CustomerSample, index: number): CustomerParcelDe
 }
 
 function customerParcels(): CustomerParcelDetail[] {
-  return CUSTOMER_SAMPLES.map(customerDetail);
+  return CUSTOMER_SAMPLES.map(customerDetail).map((parcel) => applyEdit(parcel));
 }
 
 function toSummary(parcel: CustomerParcelDetail): CustomerParcelSummary {
@@ -514,7 +519,6 @@ function adminDetail(sample: AdminSample, index: number): AdminParcelDetail {
     parcelType: 'PARCEL',
     contentDescription: 'Clothing',
     itemCount: 1,
-    paymentMethod: 'Prepaid',
     recipientPhone: '+94 77 123 4567',
     recipientEmail: `${sample.recipient.split(' ')[0].toLowerCase()}.${sample.recipient.split(' ')[1]?.toLowerCase() ?? 'customer'}@gmail.com`,
     dropoffAddress: {
@@ -540,6 +544,50 @@ function adminDetail(sample: AdminSample, index: number): AdminParcelDetail {
   };
 }
 
+/** Edits and notes made through the mock API, so the screens show them until reload. */
+const parcelEdits = new Map<string, ParcelUpdate>();
+const addedNotes = new Map<string, AdminParcelNote[]>();
+
+const SAMPLE_COURIER: AssignedCourier = {
+  courierId: 'c1000000-0000-4000-8000-000000000001',
+  name: 'Ramesh Perera',
+  phone: '+94 77 987 6543',
+  vehicle: 'Motorbike · WP BCD-1234',
+};
+
+function applyEdit<
+  T extends {
+    contentDescription?: string | null;
+    deliveryInstructions?: string | null;
+    dropoffAddress: Address;
+  },
+>(parcel: T & { id: string }): T {
+  const edit = parcelEdits.get(parcel.id);
+  if (!edit) return parcel;
+  return {
+    ...parcel,
+    contentDescription: edit.contentDescription?.trim() || null,
+    deliveryInstructions: edit.deliveryInstructions?.trim() || null,
+    dropoffAddress: {
+      ...parcel.dropoffAddress,
+      contactName: edit.recipientName.trim(),
+      contactPhone: edit.recipientPhone.trim(),
+    },
+  };
+}
+
+function applyAdminEdits(parcel: AdminParcelDetail): AdminParcelDetail {
+  const edited = applyEdit(parcel);
+  const onTheWay = ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(parcel.status);
+  return {
+    ...edited,
+    recipientName: edited.dropoffAddress.contactName,
+    recipientPhone: edited.dropoffAddress.contactPhone,
+    courier: parcel.dispatchState === 'ASSIGNED' || onTheWay ? SAMPLE_COURIER : null,
+    notes: [...parcel.notes, ...(addedNotes.get(parcel.id) ?? [])],
+  };
+}
+
 /** Dispatch changes made through the mock dispatch API, by parcel id (CREATED parcels only). */
 const dispatchOverrides = new Map<string, DispatchState>();
 /** Status changes made by the mock dispatch API (retry, close of a failed attempt). */
@@ -561,6 +609,7 @@ export function resetMockDispatchStates(): void {
 function adminParcels(): AdminParcelDetail[] {
   return adminSamples()
     .map(adminDetail)
+    .map(applyAdminEdits)
     .map((p) => ({ ...p, status: statusOverrides.get(p.id) ?? p.status }))
     .map((p) =>
       p.status === 'CREATED' && dispatchOverrides.has(p.id)
@@ -646,7 +695,6 @@ export const mockParcelsApi: ParcelsApi = {
         inTab(parcel, filters.tab ?? 'ALL') &&
         matches(filters.search, parcel.trackingNumber, parcel.recipientName, parcel.merchantName) &&
         (!filters.status || parcel.status === filters.status) &&
-        (!filters.area || parcel.destination === filters.area) &&
         inDateRange(parcel.createdAt, filters.createdFrom, filters.createdTo),
     );
     return page(rows, filters.page, filters.size);
@@ -656,9 +704,60 @@ export const mockParcelsApi: ParcelsApi = {
     await delay(300);
     return adminParcels().find((parcel) => parcel.id === parcelId) ?? null;
   },
-};
 
-/** Destinations used by the admin "Service Area" filter in mock mode. */
-export const MOCK_ADMIN_AREAS: string[] = [
-  ...new Set(adminSamples().map((sample) => sample.destination)),
-].sort();
+  async updateMyParcel(parcelId, update) {
+    await delay(300);
+    const parcel = customerParcels().find((p) => p.id === parcelId);
+    if (!parcel) throw new ApiRequestError('Delivery not found', { status: 404 });
+    if (parcel.status !== 'CREATED') {
+      throw new ApiRequestError('A parcel can only be changed before it is picked up', {
+        status: 409,
+      });
+    }
+    parcelEdits.set(parcelId, update);
+    return customerParcels().find((p) => p.id === parcelId)!;
+  },
+
+  async updateAdminParcel(parcelId, update) {
+    await delay(300);
+    const parcel = adminParcels().find((p) => p.id === parcelId);
+    if (!parcel) throw new ApiRequestError('Parcel not found', { status: 404 });
+    if (parcel.status !== 'CREATED') {
+      throw new ApiRequestError('A parcel can only be changed before it is picked up', {
+        status: 409,
+      });
+    }
+    parcelEdits.set(parcelId, update);
+    return adminParcels().find((p) => p.id === parcelId)!;
+  },
+
+  async addAdminNote(parcelId, text) {
+    await delay(200);
+    const note: AdminParcelNote = {
+      id: `note-${Date.now()}`,
+      author: 'Admin',
+      text: text.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    addedNotes.set(parcelId, [...(addedNotes.get(parcelId) ?? []), note]);
+    return note;
+  },
+
+  async downloadAdminReceipt(parcelId) {
+    await delay(300);
+    const parcel = adminParcels().find((p) => p.id === parcelId);
+    return new Blob(
+      [
+        parcel
+          ? `SwiftDrop - Delivery Receipt (sample)
+
+Tracking number: ${parcel.trackingNumber}
+`
+          : '',
+      ],
+      {
+        type: 'text/plain',
+      },
+    );
+  },
+};

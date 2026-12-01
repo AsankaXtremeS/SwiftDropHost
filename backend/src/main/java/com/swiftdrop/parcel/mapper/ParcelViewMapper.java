@@ -1,6 +1,8 @@
 package com.swiftdrop.parcel.mapper;
 
+import com.swiftdrop.parcel.dto.AssignedCourier;
 import com.swiftdrop.parcel.dto.response.AddressResponse;
+import com.swiftdrop.parcel.dto.response.AdminParcelNoteResponse;
 import com.swiftdrop.parcel.dto.response.AdminParcelDetailResponse;
 import com.swiftdrop.parcel.dto.response.AdminParcelRowResponse;
 import com.swiftdrop.parcel.dto.response.CustomerParcelDetailResponse;
@@ -51,14 +53,18 @@ public final class ParcelViewMapper {
                 parcel.getCreatedAt());
     }
 
+    /** Parcels have one service level for now. */
+    public static final String SERVICE_TYPE = "Standard Delivery";
+
     public static AdminParcelDetailResponse toAdminDetail(Parcel parcel, String merchantName, String dispatchState,
-                                                          List<ParcelStatusHistory> history) {
+                                                          AssignedCourier courier, List<ParcelStatusHistory> history,
+                                                          List<AdminParcelNoteResponse> notes) {
         Address dropoff = parcel.getDropoffAddress();
         return new AdminParcelDetailResponse(parcel.getId(), parcel.getTrackingNumber(), merchantName,
                 dropoff.getContactName(), dropoff.getCity(), parcel.getWeightKg(), status(parcel), dispatchState,
-                parcel.getCreatedAt(), null, parcel.getParcelType(), parcel.getContentDescription(), 1, null,
-                dropoff.getContactPhone(), null, toAddress(dropoff), parcel.getDeliveryInstructions(),
-                history.stream().map(ParcelViewMapper::toHistoryItem).toList(), List.of());
+                parcel.getCreatedAt(), SERVICE_TYPE, parcel.getParcelType(), parcel.getContentDescription(), 1, null,
+                dropoff.getContactPhone(), null, toAddress(dropoff), parcel.getDeliveryInstructions(), courier,
+                history.stream().map(ParcelViewMapper::toHistoryItem).toList(), notes);
     }
 
     private static ParcelStatusCode status(Parcel parcel) {

@@ -69,11 +69,11 @@ class ParcelControllersTest {
 
     @Test
     void adminListPassesTheFilters() {
-        AdminParcelController controller = new AdminParcelController(parcelViewService);
-        AdminParcelFilter filter = new AdminParcelFilter(AdminParcelTab.FAILED, "kasun", null, "Colombo", null, null);
+        AdminParcelController controller = new AdminParcelController(parcelViewService, receiptService);
+        AdminParcelFilter filter = new AdminParcelFilter(AdminParcelTab.FAILED, "kasun", null, "Colombo", null, null, null);
         when(parcelViewService.listForAdmin(filter, 0, 20)).thenReturn(Page.empty(PageRequest.of(0, 20)));
 
-        assertThat(controller.list(AdminParcelTab.FAILED, "kasun", null, "Colombo", null, null, 0, 20).getContent())
+        assertThat(controller.list(AdminParcelTab.FAILED, "kasun", null, "Colombo", null, null, null, 0, 20).getContent())
                 .isEmpty();
     }
 
@@ -85,8 +85,8 @@ class ParcelControllersTest {
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> controller.list(customer, null, null, null, null, 0, 101))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> new AdminParcelController(parcelViewService)
-                .list(AdminParcelTab.ALL, null, null, null, null, null, 0, 0))
+        assertThatThrownBy(() -> new AdminParcelController(parcelViewService, receiptService)
+                .list(AdminParcelTab.ALL, null, null, null, null, null, null, 0, 0))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(parcelViewService);
     }

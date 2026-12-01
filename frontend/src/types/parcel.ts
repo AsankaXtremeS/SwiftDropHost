@@ -121,8 +121,17 @@ export interface AdminParcelNote {
   createdAt: string;
 }
 
+/** The courier holding a parcel's open assignment (dispatch module). */
+export interface AssignedCourier {
+  courierId: string;
+  name: string;
+  phone?: string | null;
+  /** e.g. "Motorbike · WP BCD-1234" */
+  vehicle?: string | null;
+}
+
 export interface AdminParcelDetail extends AdminParcelRow {
-  /** {@code null} while there is a single service level. */
+  /** "Standard Delivery" (one service level). */
   serviceType?: string | null;
   parcelType: ParcelType;
   contentDescription?: string | null;
@@ -133,6 +142,8 @@ export interface AdminParcelDetail extends AdminParcelRow {
   recipientEmail?: string | null;
   dropoffAddress: Address;
   deliveryInstructions?: string | null;
+  /** {@code null} while no courier holds the parcel. */
+  courier?: AssignedCourier | null;
   history: StatusHistoryItem[];
   notes: AdminParcelNote[];
 }
@@ -142,13 +153,21 @@ export interface AdminParcelFilters {
   /** Tracking number, recipient or merchant. */
   search?: string;
   status?: ParcelStatusCode;
-  /** District of the delivery address. */
-  area?: string;
+  /** Service area (delivery zone) of the delivery address. */
+  zoneId?: string;
   /** ISO date (yyyy-mm-dd), inclusive. */
   createdFrom?: string;
   createdTo?: string;
   page?: number;
   size?: number;
+}
+
+/** What may change before pickup (PATCH /customer/parcels/{id} and /admin/parcels/{id}). */
+export interface ParcelUpdate {
+  recipientName: string;
+  recipientPhone: string;
+  contentDescription?: string;
+  deliveryInstructions?: string;
 }
 
 export interface ParcelsApi {
@@ -157,8 +176,14 @@ export interface ParcelsApi {
   /** Resolves to null when no parcel with this tracking number belongs to the caller. */
   getMyParcel(trackingNumber: string): Promise<CustomerParcelDetail | null>;
   downloadReceipt(parcelId: string): Promise<Blob>;
+  /** Only before pickup (409 after). */
+  updateMyParcel(parcelId: string, update: ParcelUpdate): Promise<CustomerParcelDetail>;
 
   getAdminCounts(): Promise<AdminParcelCounts>;
   listAdminParcels(filters: AdminParcelFilters): Promise<Paged<AdminParcelRow>>;
   getAdminParcel(parcelId: string): Promise<AdminParcelDetail | null>;
+  /** Only before pickup (409 after). */
+  updateAdminParcel(parcelId: string, update: ParcelUpdate): Promise<AdminParcelDetail>;
+  addAdminNote(parcelId: string, text: string): Promise<AdminParcelNote>;
+  downloadAdminReceipt(parcelId: string): Promise<Blob>;
 }

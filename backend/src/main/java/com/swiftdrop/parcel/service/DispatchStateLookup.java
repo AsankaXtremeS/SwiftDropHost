@@ -1,5 +1,7 @@
 package com.swiftdrop.parcel.service;
 
+import com.swiftdrop.parcel.dto.AssignedCourier;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -18,4 +20,12 @@ public interface DispatchStateLookup {
      * only uses the ones whose status is still CREATED.
      */
     Set<UUID> parcelsWithOpenAssignment();
+
+    /**
+     * The courier holding the parcel's open assignment, for the admin parcel details. Empty when the
+     * parcel has none (or the dispatch module doesn't report it).
+     */
+    default Optional<AssignedCourier> currentCourier(UUID parcelId) {
+        return Optional.empty();
+    }
 }

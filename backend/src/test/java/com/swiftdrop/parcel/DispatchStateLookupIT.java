@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.swiftdrop.IntegrationTestBase;
 import com.swiftdrop.common.security.Role;
+import com.swiftdrop.parcel.dto.AssignedCourier;
 import com.swiftdrop.parcel.dto.NewAddress;
 import com.swiftdrop.parcel.dto.NewParcel;
 import com.swiftdrop.parcel.dto.ParcelDetails;
@@ -20,6 +21,7 @@ import com.swiftdrop.user.service.UserService;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,12 +40,26 @@ class DispatchStateLookupIT extends IntegrationTestBase {
     @TestConfiguration
     static class FakeDispatch {
         static final Set<UUID> OPEN_ASSIGNMENTS = ConcurrentHashMap.newKeySet();
+        static final UUID COURIER_ID = UUID.randomUUID();
 
         // The dispatch module now provides the real bean; this one must win for the test.
         @Bean
         @Primary
         DispatchStateLookup dispatchStateLookup() {
-            return () -> Set.copyOf(OPEN_ASSIGNMENTS);
+            return new DispatchStateLookup() {
+                @Override
+                public Set<UUID> parcelsWithOpenAssignment() {
+                    return Set.copyOf(OPEN_ASSIGNMENTS);
+                }
+
+                @Override
+                public Optional<AssignedCourier> currentCourier(UUID parcelId) {
+                    return OPEN_ASSIGNMENTS.contains(parcelId)
+                            ? Optional.of(new AssignedCourier(COURIER_ID, "Ramesh Perera", "+94771112233",
+                                    "Motorbike · WP BCD-1234"))
+                            : Optional.empty();
+                }
+            };
         }
     }
 
@@ -62,7 +78,7 @@ class DispatchStateLookupIT extends IntegrationTestBase {
     }
 
     private List<AdminParcelRowResponse> rows(AdminParcelTab tab, String city) {
-        return parcelViewService.listForAdmin(new AdminParcelFilter(tab, null, null, city, null, null), 0, 100)
+        return parcelViewService.listForAdmin(new AdminParcelFilter(tab, null, null, city, null, null, null), 0, 100)
                 .getContent();
     }
 
@@ -80,6 +96,8 @@ class DispatchStateLookupIT extends IntegrationTestBase {
         assertThat(rows(AdminParcelTab.ALL, city)).extracting(AdminParcelRowResponse::dispatchState)
                 .containsExactlyInAnyOrder("ASSIGNED", "UNASSIGNED");
         assertThat(parcelViewService.getForAdmin(assigned.id()).dispatchState()).isEqualTo("ASSIGNED");
+        assertThat(parcelViewService.getForAdmin(assigned.id()).courier().name()).isEqualTo("Ramesh Perera");
+        assertThat(parcelViewService.getForAdmin(waiting.id()).courier()).isNull();
 
         Map<AdminParcelTab, Long> counts = parcelViewService.adminCounts();
         assertThat(counts.get(AdminParcelTab.ASSIGNED)).isGreaterThanOrEqualTo(1);
