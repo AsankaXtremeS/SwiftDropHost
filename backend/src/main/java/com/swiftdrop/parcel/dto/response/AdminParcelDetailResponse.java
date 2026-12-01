@@ -1,5 +1,6 @@
 package com.swiftdrop.parcel.dto.response;
 
+import com.swiftdrop.parcel.dto.AssignedCourier;
 import com.swiftdrop.parcel.model.ParcelStatusCode;
 import com.swiftdrop.parcel.model.ParcelType;
 import java.math.BigDecimal;
@@ -10,10 +11,11 @@ import java.util.UUID;
 /**
  * One parcel on the admin Parcels screen (details panel).
  *
- * @param serviceType    {@code null}: there is one service level for now
+ * @param serviceType    the delivery service; one level, "Standard Delivery", for now
  * @param itemCount      always 1: one parcel per booking
  * @param paymentMethod  {@code null} until payments exist
  * @param recipientEmail {@code null}: addresses have no email
+ * @param courier        courier of the open assignment, or {@code null} when there is none
  * @param history        oldest first
  */
 public record AdminParcelDetailResponse(
@@ -35,6 +37,7 @@ public record AdminParcelDetailResponse(
         String recipientEmail,
         AddressResponse dropoffAddress,
         String deliveryInstructions,
+        AssignedCourier courier,
         List<StatusHistoryItemResponse> history,
         List<AdminParcelNoteResponse> notes) {
 }

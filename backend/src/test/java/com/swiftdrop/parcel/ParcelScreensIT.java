@@ -271,6 +271,64 @@ class ParcelScreensIT extends IntegrationTestBase {
                 theirs.id())).isZero();
     }
 
+    private static final String EDIT = """
+            {"recipientName":"Kamala Perera","recipientPhone":"+94 71 555 0000",
+             "contentDescription":"Two books","deliveryInstructions":"Ring twice"}""";
+
+    @Test
+    void customerEditsTheirParcelBeforePickupButNotAfterOrSomeoneElses() throws Exception {
+        ParcelDetails mine = customerParcel(customerId, "Kandy");
+        ParcelDetails picked = customerParcel(customerId, "Galle");
+        statusService.changeStatus(picked.id(), StatusChange.to(ParcelStatusCode.PICKED_UP, null, null));
+        ParcelDetails theirs = customerParcel(newUser(Role.CUSTOMER), "Matara");
+
+        HttpResponse<String> edited = patch("/api/v1/customer/parcels/" + mine.id(), EDIT, customerToken);
+        assertThat(edited.statusCode()).isEqualTo(200);
+        assertThat(body(edited).get("dropoffAddress").get("contactName").asString()).isEqualTo("Kamala Perera");
+        assertThat(body(edited).get("deliveryInstructions").asString()).isEqualTo("Ring twice");
+
+        assertThat(patch("/api/v1/customer/parcels/" + picked.id(), EDIT, customerToken).statusCode()).isEqualTo(409);
+        assertThat(patch("/api/v1/customer/parcels/" + theirs.id(), EDIT, customerToken).statusCode()).isEqualTo(404);
+        assertThat(patch("/api/v1/customer/parcels/" + mine.id(), "{\"recipientName\":\"\"}", customerToken)
+                .statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void adminEditsAParcelAddsNotesAndDownloadsItsReceipt() throws Exception {
+        ParcelDetails parcel = customerParcel(customerId, "Kandy");
+        String path = "/api/v1/admin/parcels/" + parcel.id();
+
+        assertThat(body(patch(path, EDIT, adminToken)).get("contentDescription").asString()).isEqualTo("Two books");
+
+        HttpResponse<String> note = post(path + "/notes", "{\"text\":\"Customer asked for evening delivery\"}",
+                adminToken);
+        assertThat(note.statusCode()).isEqualTo(201);
+        JsonNode notes = body(get(path, adminToken)).get("notes");
+        assertThat(notes).hasSize(1);
+        assertThat(notes.get(0).get("text").asString()).isEqualTo("Customer asked for evening delivery");
+        assertThat(notes.get(0).get("author").asString()).isNotBlank();
+        assertThat(post(path + "/notes", "{\"text\":\"  \"}", adminToken).statusCode()).isEqualTo(400);
+
+        HttpResponse<String> receipt = get(path + "/receipt", adminToken);
+        assertThat(receipt.statusCode()).isEqualTo(200);
+        assertThat(receipt.body()).startsWith("%PDF-");
+        assertThat(get(path + "/receipt", customerToken).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void adminDetailNamesTheServiceTypeAndFiltersByServiceArea() throws Exception {
+        ParcelDetails parcel = customerParcel(customerId, "Kandy");
+        UUID zoneId = jdbc.queryForObject("INSERT INTO delivery_zones (zone_name) VALUES (?) RETURNING zone_id",
+                UUID.class, "Zone " + UUID.randomUUID());
+        jdbc.update("UPDATE addresses SET zone_id = ? WHERE address_id = "
+                + "(SELECT dropoff_address_id FROM parcels WHERE parcel_id = ?)", zoneId, parcel.id());
+
+        assertThat(body(get("/api/v1/admin/parcels/" + parcel.id(), adminToken)).get("serviceType").asString())
+                .isEqualTo("Standard Delivery");
+        assertThat(field(body(get("/api/v1/admin/parcels?zoneId=" + zoneId, adminToken)).get("content"),
+                "trackingNumber")).containsExactly(parcel.trackingNumber());
+    }
+
     @Test
     void unknownAdminParcelIsNotFound() throws Exception {
         assertThat(get("/api/v1/admin/parcels/" + UUID.randomUUID(), adminToken).statusCode()).isEqualTo(404);

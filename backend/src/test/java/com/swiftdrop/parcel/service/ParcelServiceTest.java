@@ -18,6 +18,7 @@ import com.swiftdrop.parcel.dto.MerchantParcelFilter;
 import com.swiftdrop.parcel.dto.NewAddress;
 import com.swiftdrop.parcel.dto.NewParcel;
 import com.swiftdrop.parcel.dto.ParcelDetails;
+import com.swiftdrop.parcel.dto.ParcelDetailsUpdate;
 import com.swiftdrop.parcel.model.Address;
 import com.swiftdrop.parcel.model.Parcel;
 import com.swiftdrop.parcel.model.ParcelStatus;
@@ -351,5 +352,48 @@ class ParcelServiceTest {
                 new MerchantParcelFilter("kandy", ParcelStatusCode.CREATED, null, null), PageRequest.of(0, 10));
 
         assertThat(page.getContent()).extracting(ParcelDetails::trackingNumber).containsExactly("SD7KQ2MX9TRB4H");
+    }
+
+    private Parcel lockedParcel(ParcelStatusCode code) {
+        Parcel parcel = new Parcel();
+        parcel.setId(UUID.randomUUID());
+        parcel.setTrackingNumber("SD7KQ2MX9TRB4H");
+        parcel.setPickupAddress(new Address());
+        Address dropoff = new Address();
+        dropoff.setContactName("Hassan Ali");
+        dropoff.setContactPhone("+94769876543");
+        parcel.setDropoffAddress(dropoff);
+        ParcelStatus status = new ParcelStatus();
+        status.setStatusCode(code.name());
+        parcel.setCurrentStatus(status);
+        parcel.setParcelType(ParcelType.PARCEL);
+        parcel.setWeightKg(BigDecimal.ONE);
+        parcel.setQuotedFee(BigDecimal.TEN);
+        when(parcelRepository.findByIdForUpdate(parcel.getId())).thenReturn(Optional.of(parcel));
+        return parcel;
+    }
+
+    @Test
+    void changesTheRecipientContentsAndInstructionsBeforePickup() {
+        Parcel parcel = lockedParcel(ParcelStatusCode.CREATED);
+
+        ParcelDetails details = parcelService.updateDetails(parcel.getId(),
+                new ParcelDetailsUpdate(" Kamala Perera ", " +94715550000 ", " Two books ", "  "));
+
+        assertThat(details.dropoffAddress().contactName()).isEqualTo("Kamala Perera");
+        assertThat(details.dropoffAddress().contactPhone()).isEqualTo("+94715550000");
+        assertThat(details.contentDescription()).isEqualTo("Two books");
+        assertThat(details.deliveryInstructions()).isNull();
+    }
+
+    @Test
+    void refusesChangesAfterPickup() {
+        Parcel parcel = lockedParcel(ParcelStatusCode.PICKED_UP);
+
+        assertThatThrownBy(() -> parcelService.updateDetails(parcel.getId(),
+                new ParcelDetailsUpdate("Kamala Perera", "+94715550000", null, null)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("A parcel can only be changed before it is picked up");
+        assertThat(parcel.getDropoffAddress().getContactName()).isEqualTo("Hassan Ali");
     }
 }

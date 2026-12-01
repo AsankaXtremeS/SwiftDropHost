@@ -57,6 +57,22 @@ public class ReceiptService {
         Parcel parcel = parcelRepository.findWithDetailsById(parcelId)
                 .filter(found -> customerUserId.equals(found.getCustomerUserId()))
                 .orElseThrow(() -> new NotFoundException("Delivery not found"));
+        return render(parcel);
+    }
+
+    /**
+     * The receipt of any parcel, for dispatchers/admins (for example to send to a customer who phoned in).
+     *
+     * @throws NotFoundException if there is no parcel with this id
+     */
+    @Transactional
+    public ReceiptDocument receiptForAdmin(UUID parcelId) {
+        return render(parcelRepository.findWithDetailsById(parcelId)
+                .orElseThrow(() -> new NotFoundException("Parcel not found")));
+    }
+
+    private ReceiptDocument render(Parcel parcel) {
+        UUID parcelId = parcel.getId();
         return receipt(parcel, documentUrl(parcelId));
     }
 

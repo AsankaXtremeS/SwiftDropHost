@@ -67,6 +67,8 @@ export const PATHS = {
   adminUnassigned: '/admin/dispatch/unassigned',
   adminFailedDeliveries: '/admin/dispatch/failed',
   adminParcels: '/admin/parcels',
+  /** Admin books a delivery for a registered customer ("Add Parcel"). */
+  adminParcelNew: '/admin/parcels/new',
   adminParcelDetail: '/admin/parcels/:parcelId',
   adminDeliveries: '/admin/deliveries',
   adminCouriers: '/admin/couriers',

@@ -12,6 +12,7 @@ import com.swiftdrop.parcel.dto.MerchantParcelFilter;
 import com.swiftdrop.parcel.dto.NewAddress;
 import com.swiftdrop.parcel.dto.NewParcel;
 import com.swiftdrop.parcel.dto.ParcelDetails;
+import com.swiftdrop.parcel.dto.ParcelDetailsUpdate;
 import com.swiftdrop.parcel.mapper.ParcelMapper;
 import com.swiftdrop.parcel.model.Address;
 import com.swiftdrop.parcel.model.Parcel;
@@ -113,6 +114,29 @@ public class ParcelService {
 
         log.info("Parcel {} created", saved.getId());
         return ParcelMapper.toDetails(saved);
+    }
+
+    /**
+     * Changes the recipient contact, contents and delivery instructions of a parcel that hasn't been
+     * picked up yet.
+     *
+     * @throws NotFoundException if there is no parcel with this id
+     * @throws ConflictException if the parcel is no longer CREATED
+     */
+    @Transactional
+    public ParcelDetails updateDetails(UUID parcelId, ParcelDetailsUpdate update) {
+        Parcel parcel = parcelRepository.findByIdForUpdate(parcelId)
+                .orElseThrow(() -> new NotFoundException("Parcel not found"));
+        if (!ParcelStatusCode.CREATED.name().equals(parcel.getCurrentStatus().getStatusCode())) {
+            throw new ConflictException("A parcel can only be changed before it is picked up");
+        }
+        Address dropoff = parcel.getDropoffAddress();
+        dropoff.setContactName(update.recipientName().trim());
+        dropoff.setContactPhone(update.recipientPhone().trim());
+        parcel.setContentDescription(trimToNull(update.contentDescription()));
+        parcel.setDeliveryInstructions(trimToNull(update.deliveryInstructions()));
+        log.info("Parcel {} details changed", parcelId);
+        return ParcelMapper.toDetails(parcel);
     }
 
     /** @throws NotFoundException if there is no parcel with this id */

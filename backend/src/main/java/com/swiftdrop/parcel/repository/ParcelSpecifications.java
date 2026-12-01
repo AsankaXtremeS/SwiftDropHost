@@ -60,6 +60,11 @@ public final class ParcelSpecifications {
         };
     }
 
+    /** Delivery address in this service area (delivery zone). */
+    public static Specification<Parcel> inZone(UUID zoneId) {
+        return (root, query, cb) -> cb.equal(root.get("dropoffAddress").get("zoneId"), zoneId);
+    }
+
     /** Delivery city, ignoring case. */
     public static Specification<Parcel> deliveredTo(String city) {
         return (root, query, cb) -> cb.equal(cb.lower(root.get("dropoffAddress").get("city")),

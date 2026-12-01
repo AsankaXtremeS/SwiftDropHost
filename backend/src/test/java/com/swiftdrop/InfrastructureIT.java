@@ -76,7 +76,9 @@ class InfrastructureIT extends IntegrationTestBase {
                 // V7_001: failure reasons and failed deliveries (courier app).
                 "failure_reasons", "delivery_failures",
                 // V7_002: proof of delivery (courier app).
-                "delivery_proofs");
+                "delivery_proofs",
+                // V4_003: internal admin notes on a parcel.
+                "parcel_notes");
 
         // The six report statuses (V4_001) plus FAILED_ATTEMPT (V6_003); ParcelServiceIT checks the codes and order.
         Integer statuses = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM parcel_statuses", Integer.class);

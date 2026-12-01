@@ -18,7 +18,8 @@ describe('DeliveryTrackingPage', () => {
 
     expect(await screen.findByText('SD2508240012')).toBeInTheDocument();
     expect(screen.getByText(/Hassan Ali/)).toBeInTheDocument();
-    expect(screen.getAllByText('Rs. 750.00')).toHaveLength(2);
+    expect(screen.getAllByText('Rs. 750.00')).toHaveLength(1);
+    expect(screen.getByText('Confirmed on delivery')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Status History' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Download Receipt/ })).toBeInTheDocument();
   });

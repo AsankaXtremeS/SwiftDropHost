@@ -3,12 +3,14 @@ package com.swiftdrop.parcel.controller;
 import com.swiftdrop.common.api.ApiPaths;
 import com.swiftdrop.common.security.AuthenticatedUser;
 import com.swiftdrop.parcel.dto.request.CustomerParcelFilter;
+import com.swiftdrop.parcel.dto.request.UpdateParcelRequest;
 import com.swiftdrop.parcel.dto.response.CustomerParcelDetailResponse;
 import com.swiftdrop.parcel.dto.response.CustomerParcelSummaryResponse;
 import com.swiftdrop.parcel.model.ParcelStatusCode;
 import com.swiftdrop.parcel.service.ParcelViewService;
 import com.swiftdrop.parcel.service.ReceiptService;
 import com.swiftdrop.parcel.service.ReceiptService.ReceiptDocument;
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
@@ -22,7 +24,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -63,6 +67,14 @@ public class CustomerParcelController {
     public CustomerParcelDetailResponse get(@AuthenticationPrincipal AuthenticatedUser customer,
                                             @PathVariable String trackingNumber) {
         return parcelViewService.getForCustomer(id(customer), trackingNumber);
+    }
+
+    /** Changes the recipient contact, contents or instructions of an own parcel before pickup (409 after). */
+    @PatchMapping("/{parcelId}")
+    public CustomerParcelDetailResponse update(@AuthenticationPrincipal AuthenticatedUser customer,
+                                               @PathVariable UUID parcelId,
+                                               @Valid @RequestBody UpdateParcelRequest request) {
+        return parcelViewService.updateForCustomer(id(customer), parcelId, request);
     }
 
     /** The parcel's receipt as a PDF download; 404 when the parcel isn't the customer's. */

@@ -4,7 +4,6 @@ import {
   CircleX,
   Download,
   FileText,
-  Info,
   MapPin,
   MoveRight,
   Package,
@@ -17,6 +16,10 @@ import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { parcelsApi } from '../../../api/parcels';
 import LoadingState from '../../../components/feedback/LoadingState';
+import LiveIndicator from '../../shared-live/LiveIndicator';
+import type { LiveConnectionState } from '../../shared-live/types';
+import { useLiveUpdates } from '../../shared-live/useLiveUpdates';
+import EditParcelDialog from '../../shared-parcels/components/EditParcelDialog';
 import StateView from '../../../components/feedback/StateView';
 import CopyButton from '../../shared-parcels/components/CopyButton';
 import DeliveryProgress from '../../shared-parcels/components/DeliveryProgress';
@@ -91,8 +94,18 @@ function IconTile({ children }: { children: ReactNode }) {
   );
 }
 
-function Details({ parcel }: { parcel: CustomerParcelDetail }) {
+function Details({
+  parcel,
+  live,
+  onChanged,
+}: {
+  parcel: CustomerParcelDetail;
+  live: LiveConnectionState;
+  onChanged: () => void;
+}) {
   const [shared, setShared] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const editable = parcel.status === 'CREATED';
   const [downloading, setDownloading] = useState(false);
   const visual = statusVisual(parcel.status);
   const StatusIcon = visual.icon;
@@ -184,13 +197,7 @@ function Details({ parcel }: { parcel: CustomerParcelDetail }) {
         </div>
 
         <div className="text-sm lg:border-l lg:border-slate-200 lg:pl-8">
-          <p className="flex items-center gap-2 font-medium text-slate-800">
-            <span className="size-2.5 rounded-full bg-brand-500" aria-hidden="true" />
-            Live Updates
-            <span title="Status changes appear here as the courier updates them.">
-              <Info className="size-4 text-slate-400" aria-hidden="true" />
-            </span>
-          </p>
+          <LiveIndicator state={live} />
           <p className="mt-2 text-slate-500">
             Last updated: {formatDateTime(parcel.lastUpdatedAt)}
           </p>
@@ -251,12 +258,9 @@ function Details({ parcel }: { parcel: CustomerParcelDetail }) {
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={parcel.status !== 'CREATED'}
-                title={
-                  parcel.status === 'CREATED'
-                    ? 'Edit this booking'
-                    : 'A parcel can only be edited before pickup'
-                }
+                disabled={!editable}
+                onClick={() => setEditing(true)}
+                title={editable ? 'Edit this booking' : 'A parcel can only be edited before pickup'}
               >
                 <Pencil className="size-4" aria-hidden="true" />
                 Edit
@@ -292,19 +296,13 @@ function Details({ parcel }: { parcel: CustomerParcelDetail }) {
                   ['Estimated Delivery Fee', formatFee(parcel.quotedFee, parcel.feeCurrency)],
                   [
                     'Final Delivery Fee',
-                    formatFee(parcel.finalFee ?? parcel.quotedFee, parcel.feeCurrency),
+                    parcel.status === 'DELIVERED'
+                      ? formatFee(parcel.finalFee ?? parcel.quotedFee, parcel.feeCurrency)
+                      : 'Confirmed on delivery',
                   ],
                   [
-                    'Payment Method',
-                    <span key="payment" className="inline-flex flex-wrap items-center gap-2">
-                      {parcel.paymentMethod ?? '—'}
-                      {parcel.paymentStatus === 'PAID' && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
-                          <Check className="size-3.5" aria-hidden="true" />
-                          Paid
-                        </span>
-                      )}
-                    </span>,
+                    'Currency',
+                    parcel.feeCurrency === 'LKR' ? 'Sri Lankan Rupee (LKR)' : parcel.feeCurrency,
                   ],
                 ]}
               />
@@ -343,6 +341,23 @@ function Details({ parcel }: { parcel: CustomerParcelDetail }) {
           </SectionCard>
         </div>
       </div>
+
+      {editing && (
+        <EditParcelDialog
+          trackingNumber={parcel.trackingNumber}
+          initial={{
+            recipientName: parcel.dropoffAddress.contactName,
+            recipientPhone: parcel.dropoffAddress.contactPhone,
+            contentDescription: parcel.contentDescription ?? '',
+            deliveryInstructions: parcel.deliveryInstructions ?? '',
+          }}
+          onSave={async (update) => {
+            await parcelsApi.updateMyParcel(parcel.id, update);
+            onChanged();
+          }}
+          onClose={() => setEditing(false)}
+        />
+      )}
     </div>
   );
 }
@@ -351,6 +366,14 @@ function Details({ parcel }: { parcel: CustomerParcelDetail }) {
 export default function DeliveryTrackingPage() {
   const { trackingNumber = '' } = useParams();
   const parcel = useApiData(trackingNumber, () => parcelsApi.getMyParcel(trackingNumber));
+  const found = parcel.status === 'success' ? parcel.data : null;
+  // Member 5's live stream: a new status refreshes the page (the REST API stays the true record).
+  const live = useLiveUpdates({
+    path: found ? `/public/tracking/${encodeURIComponent(found.trackingNumber)}/stream` : null,
+    knownVersions: found ? { [found.trackingNumber]: found.history.length } : undefined,
+    onUpdate: parcel.reload,
+    onReconnect: parcel.reload,
+  });
 
   if (parcel.status === 'loading') return <LoadingState title="Loading delivery..." />;
 
@@ -381,5 +404,5 @@ export default function DeliveryTrackingPage() {
     );
   }
 
-  return <Details parcel={parcel.data} />;
+  return <Details parcel={parcel.data} live={live} onChanged={parcel.reload} />;
 }
