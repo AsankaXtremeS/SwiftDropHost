@@ -1,5 +1,5 @@
 import { CircleCheck, CircleX, Clock, RotateCcw, Send } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { getErrorMessage } from '../../../api/errors';
 import { EmptyState, ErrorState } from '../../../components/feedback/States';
 import Alert from '../../../components/ui/Alert';
@@ -8,8 +8,11 @@ import SelectField from '../../../components/ui/SelectField';
 import { useDateFormat } from '../../../hooks/useDateFormat';
 import Pagination from '../../shared-parcels/components/Pagination';
 import StatusPill from '../../shared-parcels/components/StatusPill';
+import { useApiData } from '../../shared-parcels/useApiData';
 import type { WebhookDelivery, WebhookDeliveryStatus, WebhookTestResult } from '../api';
 import { merchantWebhooksApi } from '../api';
+
+const REFRESH_INTERVAL_MS = 5_000;
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -35,48 +38,19 @@ interface DeliveryLogTableProps {
 
 export default function DeliveryLogTable({ refreshKey = 0 }: DeliveryLogTableProps) {
   const { formatShortDateTime } = useDateFormat();
-  const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
   const [status, setStatus] = useState<WebhookDeliveryStatus | ''>('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<string | null>(null);
   const [testLoading, setTestLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(
     null,
   );
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    merchantWebhooksApi.listDeliveries(page, status || undefined).then(
-      (result) => {
-        setDeliveries(result.content);
-        setTotalPages(result.page.totalPages);
-        setLoading(false);
-      },
-      (requestError: unknown) => {
-        setError(getErrorMessage(requestError));
-        setLoading(false);
-      },
-    );
-  }, [page, status]);
-
-  useEffect(() => {
-    merchantWebhooksApi.listDeliveries(page, status || undefined).then(
-      (result) => {
-        setDeliveries(result.content);
-        setTotalPages(result.page.totalPages);
-        setLoading(false);
-        setError(null);
-      },
-      (requestError: unknown) => {
-        setError(getErrorMessage(requestError));
-        setLoading(false);
-      },
-    );
-  }, [page, refreshKey, status]);
+  const result = useApiData(
+    JSON.stringify({ page, refreshKey, status }),
+    () => merchantWebhooksApi.listDeliveries(page, status || undefined),
+    { refreshIntervalMs: REFRESH_INTERVAL_MS },
+  );
 
   function changeStatus(value: string) {
     setStatus(value as WebhookDeliveryStatus | '');
@@ -89,7 +63,7 @@ export default function DeliveryLogTable({ refreshKey = 0 }: DeliveryLogTablePro
     try {
       await merchantWebhooksApi.retryDelivery(delivery.deliveryId);
       setFeedback({ tone: 'success', message: 'Webhook retry queued.' });
-      load();
+      result.reload();
     } catch (requestError) {
       setFeedback({ tone: 'error', message: getErrorMessage(requestError) });
     } finally {
@@ -108,7 +82,6 @@ export default function DeliveryLogTable({ refreshKey = 0 }: DeliveryLogTablePro
           ? 'Test event delivered successfully.'
           : (result.errorMessage ?? 'The test event could not be delivered.'),
       });
-      load();
     } catch (requestError) {
       setFeedback({ tone: 'error', message: getErrorMessage(requestError) });
     } finally {
@@ -122,7 +95,8 @@ export default function DeliveryLogTable({ refreshKey = 0 }: DeliveryLogTablePro
         <div>
           <h2 className="text-xl font-semibold text-slate-900">Delivery log</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Review webhook attempts and retry failed deliveries.
+            Review parcel status webhook attempts and retry failed deliveries. Test-event results
+            appear above and are not saved in this log.
           </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -140,15 +114,17 @@ export default function DeliveryLogTable({ refreshKey = 0 }: DeliveryLogTablePro
       </div>
 
       {feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
-      {error && <ErrorState message={error} onAction={load} />}
-      {!error && loading && <p className="text-sm text-slate-500">Loading delivery log...</p>}
-      {!error && !loading && deliveries.length === 0 && (
+      {result.status === 'error' && <ErrorState message={result.message} onAction={result.retry} />}
+      {result.status === 'loading' && (
+        <p className="text-sm text-slate-500">Loading delivery log...</p>
+      )}
+      {result.status === 'success' && result.data.content.length === 0 && (
         <EmptyState
           title="No webhook deliveries"
-          message="Delivery attempts will appear here after a parcel status event or test event."
+          message="Parcel status delivery attempts will appear here. Test-event results are shown temporarily above and are not persisted."
         />
       )}
-      {!error && !loading && deliveries.length > 0 && (
+      {result.status === 'success' && result.data.content.length > 0 && (
         <>
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
             <table className="min-w-full text-left text-sm">
@@ -164,7 +140,7 @@ export default function DeliveryLogTable({ refreshKey = 0 }: DeliveryLogTablePro
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {deliveries.map((delivery) => (
+                {result.data.content.map((delivery) => (
                   <DeliveryRow
                     key={delivery.deliveryId}
                     delivery={delivery}
@@ -176,9 +152,9 @@ export default function DeliveryLogTable({ refreshKey = 0 }: DeliveryLogTablePro
               </tbody>
             </table>
           </div>
-          {totalPages > 1 && (
+          {result.data.page.totalPages > 1 && (
             <div className="flex justify-end">
-              <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+              <Pagination page={page} totalPages={result.data.page.totalPages} onChange={setPage} />
             </div>
           )}
         </>

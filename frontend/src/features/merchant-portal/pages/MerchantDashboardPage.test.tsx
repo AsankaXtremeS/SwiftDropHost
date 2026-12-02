@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { ApiRequestError } from '../../../api/errors';
@@ -93,6 +93,10 @@ beforeEach(() => {
   webhooks.listDeliveries.mockResolvedValue(paged([]));
 });
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 test('greets the merchant by business name and shows order counts', async () => {
   renderPage();
 
@@ -142,4 +146,60 @@ test('lets the merchant retry when the orders fail to load', async () => {
 
   expect(await screen.findByRole('link', { name: 'SD123456789' })).toBeInTheDocument();
   expect(api.listOrders).toHaveBeenCalledTimes(2);
+});
+
+test('automatically refreshes dashboard counts, recent orders, and last webhook delivery', async () => {
+  jest.useFakeTimers();
+  const updatedOrder: MerchantOrderSummary = {
+    ...ORDER,
+    parcelId: 'p2',
+    trackingNumber: 'SD987654321',
+    status: 'DELIVERED',
+  };
+  api.getOrderCounts
+    .mockResolvedValueOnce(COUNTS)
+    .mockResolvedValue({ ...COUNTS, IN_TRANSIT: 2, DELIVERED: 8, FAILED: 2 });
+  api.listOrders.mockResolvedValueOnce(paged([ORDER])).mockResolvedValue(paged([updatedOrder]));
+  webhooks.listDeliveries.mockResolvedValueOnce(paged([])).mockResolvedValue(
+    paged([
+      {
+        deliveryId: 'd1',
+        parcelId: 'p2',
+        trackingNumber: updatedOrder.trackingNumber,
+        eventType: 'PARCEL_STATUS_CHANGED',
+        status: 'DELIVERED',
+        retryCount: 0,
+        lastAttemptAt: null,
+        lastHttpStatus: 200,
+        lastResponseExcerpt: null,
+        lastErrorMessage: null,
+        nextRetryAt: null,
+        deliveredAt: '2026-11-18T10:00:00Z',
+        createdAt: '2026-11-18T10:00:00Z',
+      },
+    ]),
+  );
+  renderPage();
+
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(screen.getByRole('link', { name: ORDER.trackingNumber })).toBeInTheDocument();
+  expect(screen.getByText('7')).toBeInTheDocument();
+
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  const updatedLink = screen.getByRole('link', { name: updatedOrder.trackingNumber });
+  expect(updatedLink).toBeInTheDocument();
+  expect(within(updatedLink.closest('tr')!).getByText('Delivered')).toBeInTheDocument();
+  expect(screen.getByText('8')).toBeInTheDocument();
+  expect(screen.getByText('16')).toBeInTheDocument();
+  expect(screen.getByText('6')).toBeInTheDocument();
+  expect(screen.getByText('2')).toBeInTheDocument();
+  expect(screen.getAllByText(/SD987654321/)).toHaveLength(2);
+  expect(api.getOrderCounts).toHaveBeenCalledTimes(2);
+  expect(api.listOrders).toHaveBeenCalledTimes(2);
+  expect(webhooks.listDeliveries).toHaveBeenCalledTimes(2);
 });

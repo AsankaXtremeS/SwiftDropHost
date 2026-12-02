@@ -16,6 +16,7 @@ import { merchantPortalApi } from '../api';
 import type { MerchantOrderSummary } from '../types';
 
 const RECENT_ORDERS = 5;
+const REFRESH_INTERVAL_MS = 5_000;
 
 /** API key, webhook and last successful webhook delivery, loaded together for the status panel. */
 async function loadIntegration() {
@@ -116,9 +117,15 @@ function RecentOrders({ rows }: { rows: MerchantOrderSummary[] }) {
 /** Merchant home: order counts, recent orders and the API integration status. */
 export default function MerchantDashboardPage() {
   const profile = useApiData('profile', () => merchantPortalApi.getProfile());
-  const counts = useApiData('counts', () => merchantPortalApi.getOrderCounts());
-  const recent = useApiData('recent', () => merchantPortalApi.listOrders(0, RECENT_ORDERS));
-  const integration = useApiData('integration', loadIntegration);
+  const counts = useApiData('counts', () => merchantPortalApi.getOrderCounts(), {
+    refreshIntervalMs: REFRESH_INTERVAL_MS,
+  });
+  const recent = useApiData('recent', () => merchantPortalApi.listOrders(0, RECENT_ORDERS), {
+    refreshIntervalMs: REFRESH_INTERVAL_MS,
+  });
+  const integration = useApiData('integration', loadIntegration, {
+    refreshIntervalMs: REFRESH_INTERVAL_MS,
+  });
   const countsData = counts.status === 'success' ? counts.data : null;
   const countsLoading = counts.status === 'loading';
 

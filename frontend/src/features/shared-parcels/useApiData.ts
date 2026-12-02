@@ -15,6 +15,7 @@ export type ApiDataState<T> =
 export function useApiData<T>(
   key: string,
   load: () => Promise<T>,
+  options: { refreshIntervalMs?: number } = {},
 ): ApiDataState<T> & { retry: () => void; reload: () => void } {
   const [attempt, setAttempt] = useState({ n: 0, silent: false });
   const [loaded, setLoaded] = useState<{
@@ -23,6 +24,7 @@ export function useApiData<T>(
     state: ApiDataState<T>;
   } | null>(null);
   const fullKey = `${key}#${attempt.n}`;
+  const { refreshIntervalMs } = options;
   // The latest load function, so callers can pass an inline arrow without re-running the effect.
   const loadRef = useRef(load);
   useEffect(() => {
@@ -31,23 +33,33 @@ export function useApiData<T>(
 
   useEffect(() => {
     let active = true;
-    loadRef.current().then(
-      (data) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const fetch = async () => {
+      try {
+        const data = await loadRef.current();
         if (active) setLoaded({ key: fullKey, baseKey: key, state: { status: 'success', data } });
-      },
-      (err: unknown) => {
-        if (active)
+      } catch (err: unknown) {
+        if (active) {
           setLoaded({
             key: fullKey,
             baseKey: key,
             state: { status: 'error', message: getErrorMessage(err) },
           });
-      },
-    );
+        }
+      }
+
+      if (active && refreshIntervalMs !== undefined && refreshIntervalMs > 0) {
+        timer = setTimeout(fetch, refreshIntervalMs);
+      }
+    };
+
+    void fetch();
     return () => {
       active = false;
+      if (timer !== undefined) clearTimeout(timer);
     };
-  }, [fullKey, key]);
+  }, [fullKey, key, refreshIntervalMs]);
 
   let state: ApiDataState<T> = { status: 'loading' };
   if (loaded?.key === fullKey) {

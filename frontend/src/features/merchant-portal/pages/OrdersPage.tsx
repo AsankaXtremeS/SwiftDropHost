@@ -22,6 +22,7 @@ import { filtersFromParams, hasFilters, pageFromParams, toParams } from '../orde
 import type { MerchantOrderFilters, MerchantOrderSummary } from '../types';
 
 const PAGE_SIZE = 10;
+const REFRESH_INTERVAL_MS = 5_000;
 
 function OrdersTable({ rows }: { rows: MerchantOrderSummary[] }) {
   return (
@@ -106,8 +107,10 @@ export default function OrdersPage() {
   const page = pageFromParams(params);
   const filters = filtersFromParams(params);
   const filtered = hasFilters(filters);
-  const orders = useApiData(JSON.stringify({ page, ...filters }), () =>
-    merchantPortalApi.listOrders(page, PAGE_SIZE, filters),
+  const orders = useApiData(
+    JSON.stringify({ page, ...filters }),
+    () => merchantPortalApi.listOrders(page, PAGE_SIZE, filters),
+    { refreshIntervalMs: REFRESH_INTERVAL_MS },
   );
 
   function goTo(next: number) {

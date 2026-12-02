@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -239,6 +238,15 @@ class WebhookIT extends MerchantIntegrationTestBase {
         assertThat(delivery.get("retryCount").asInt()).isZero();
         assertThat(delivery.get("lastHttpStatus").asInt()).isEqualTo(200);
         assertThat(delivery.get("deliveredAt").isNull()).isFalse();
+
+        JsonNode unfiltered = ok(get(DELIVERIES + "?page=0&size=10", merchant.token()), 200);
+        assertThat(unfiltered.get("content").size()).isEqualTo(1);
+        assertThat(unfiltered.get("totalPages").asInt()).isEqualTo(1);
+        assertThat(unfiltered.path("page").isMissingNode()).isTrue();
+
+        JsonNode filtered = ok(get(DELIVERIES + "?page=0&size=10&status=DELIVERED", merchant.token()), 200);
+        assertThat(filtered.get("content").size()).isEqualTo(1);
+        assertThat(filtered.get("content").get(0).get("status").asString()).isEqualTo("DELIVERED");
     }
 
     @Test
@@ -325,6 +333,9 @@ class WebhookIT extends MerchantIntegrationTestBase {
         assertThat(afterRotation.signature())
                 .isNotEqualTo(sign(oldSecret, afterRotation.timestamp(), afterRotation.body()));
         assertThat(receiver.count(endpointPath)).isZero();
+        assertThat(ok(get(DELIVERIES, merchant.token()), 200).get("content").size())
+                .as("test events are sent but are not persisted as parcel deliveries")
+                .isZero();
     }
 
     @Test

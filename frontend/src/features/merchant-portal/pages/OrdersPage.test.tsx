@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { ApiRequestError } from '../../../api/errors';
@@ -53,6 +53,10 @@ beforeEach(() => {
   api.listOrders.mockResolvedValue(paged([order()], 1, 1));
 });
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 test('lists each order with a link to its details', async () => {
   renderAt();
 
@@ -101,6 +105,27 @@ test('lets the merchant retry when the orders fail to load', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
 
   expect(await screen.findByRole('link', { name: 'SD123456789' })).toBeInTheDocument();
+});
+
+test('refreshes the selected orders page automatically without changing its filters', async () => {
+  jest.useFakeTimers();
+  api.listOrders
+    .mockResolvedValueOnce(paged([order()], 1, 1))
+    .mockResolvedValue(paged([order({ status: 'IN_TRANSIT' })], 1, 1));
+  renderAt('/merchant/orders?status=DELIVERED');
+
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(api.listOrders).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(api.listOrders).toHaveBeenCalledTimes(2);
+  expect(api.listOrders).toHaveBeenLastCalledWith(0, 10, { status: 'DELIVERED' });
+  expect(address().get('status')).toBe('DELIVERED');
 });
 
 describe('filters', () => {

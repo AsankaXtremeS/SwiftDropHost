@@ -80,7 +80,9 @@ class OrderApiServiceTest {
         FeeEstimate estimate = new FeeEstimate(
                 new BigDecimal("650.00"), "LKR", UUID.randomUUID(), List.of());
         when(parcelService.findByMerchantOrderReference(merchantId, " ORD-1001 ")).thenReturn(Optional.empty());
-        when(zoneResolver.findZoneId(any())).thenReturn(Optional.of(pickupZoneId), Optional.of(dropoffZoneId));
+        when(zoneResolver.findZoneId(any()))
+                .thenReturn(Optional.of(pickupZoneId))
+                .thenReturn(Optional.of(dropoffZoneId));
         when(feeApi.estimateFee(any(FeeRequest.class))).thenReturn(estimate);
         when(parcelService.createParcel(any(NewParcel.class))).thenReturn(parcel(merchantId, "SD7KQ2MX9TRB4H"));
 
