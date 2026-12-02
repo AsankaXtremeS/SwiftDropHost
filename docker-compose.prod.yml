@@ -57,6 +57,8 @@ services:
       RATE_LIMIT_ENABLED: "true"
       # Demo data (db/seed/sample-data.sql), added once; a no-op after that. Set false in .env to turn off.
       SWIFTDROP_SEED_SAMPLE_DATA: ${SWIFTDROP_SEED_SAMPLE_DATA:-true}
+      # Public OAuth client ID (not a secret). A non-empty GOOGLE_CLIENT_ID in .env overrides it.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-299498286304-ekojqm26aqp5ormuhsklnr6k2kocrlhf.apps.googleusercontent.com}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
       FRONTEND_URL: ${FRONTEND_URL:?set FRONTEND_URL=https://<your-domain> in .env}
