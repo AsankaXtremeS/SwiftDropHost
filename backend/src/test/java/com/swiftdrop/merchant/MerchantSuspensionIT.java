@@ -93,32 +93,52 @@ class MerchantSuspensionIT extends IntegrationTestBase {
                 .isEqualTo("This merchant account is not active. Please contact support.");
     }
 
+    /**
+     * Waits until the clock enters a new second. JWT {@code iat} has whole-second precision and
+     * revocation refuses only tokens issued in an earlier second, so this makes the result certain.
+     */
+    private static void waitForNextSecond() throws InterruptedException {
+        Thread.sleep(1001 - System.currentTimeMillis() % 1000);
+    }
+
+    private String freshMerchantToken() {
+        return jwtService.generateToken(userId.toString(), Set.of(Role.MERCHANT));
+    }
+
     @Test
     void suspendingTheAccountBlocksThePortalAndTheOrderApiAtOnceAndReactivatingRestoresThem() throws Exception {
         String apiKey = createApiKey();
         assertThat(get("/api/v1/merchant/profile", merchantToken).statusCode()).isEqualTo(200);
         assertThat(orderApiCall(apiKey).statusCode()).isEqualTo(404);
+        waitForNextSecond();
 
         assertThat(setAccountStatus("SUSPENDED").statusCode()).isEqualTo(200);
 
         assertThat(merchantStatus()).isEqualTo("SUSPENDED");
-        // The access token issued before the suspension is still unexpired, but the portal refuses it.
-        assertAccountDisabled(get("/api/v1/merchant/profile", merchantToken));
-        assertAccountDisabled(get("/api/v1/merchant/orders", merchantToken));
+        // The access token issued before the suspension is still unexpired, but it was revoked.
+        assertThat(get("/api/v1/merchant/profile", merchantToken).statusCode()).isEqualTo(401);
+        // A token issued after the suspension passes authentication, but the portal refuses it.
+        String afterSuspension = freshMerchantToken();
+        assertAccountDisabled(get("/api/v1/merchant/profile", afterSuspension));
+        assertAccountDisabled(get("/api/v1/merchant/orders", afterSuspension));
         assertAccountDisabled(orderApiCall(apiKey));
 
         assertThat(setAccountStatus("ACTIVE").statusCode()).isEqualTo(200);
 
         assertThat(merchantStatus()).isEqualTo("APPROVED");
-        assertThat(get("/api/v1/merchant/profile", merchantToken).statusCode()).isEqualTo(200);
+        // Reactivating doesn't bring the revoked token back: the merchant signs in again.
+        assertThat(get("/api/v1/merchant/profile", merchantToken).statusCode()).isEqualTo(401);
+        assertThat(get("/api/v1/merchant/profile", freshMerchantToken()).statusCode()).isEqualTo(200);
         assertThat(orderApiCall(apiKey).statusCode()).isEqualTo(404);
     }
 
     @Test
     void deactivatingTheAccountSuspendsTheMerchant() throws Exception {
+        waitForNextSecond();
         assertThat(setAccountStatus("DEACTIVATED").statusCode()).isEqualTo(200);
 
         assertThat(merchantStatus()).isEqualTo("SUSPENDED");
-        assertAccountDisabled(get("/api/v1/merchant/profile", merchantToken));
+        assertThat(get("/api/v1/merchant/profile", merchantToken).statusCode()).isEqualTo(401);
+        assertAccountDisabled(get("/api/v1/merchant/profile", freshMerchantToken()));
     }
 }
