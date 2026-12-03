@@ -22,9 +22,6 @@ export default function AdminLoginPage() {
       }
     >
       <StaffSignInForm portal="ADMIN" showForgotPassword={false} />
-      <p className="mt-5 text-center text-sm text-slate-500 lg:text-left">
-        The admin email and password are set in the server configuration (.env).
-      </p>
     </AuthCard>
   );
 }
