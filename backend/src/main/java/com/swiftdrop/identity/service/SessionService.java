@@ -2,6 +2,7 @@ package com.swiftdrop.identity.service;
 
 import com.swiftdrop.common.exception.NotFoundException;
 import com.swiftdrop.common.exception.UnauthorizedException;
+import com.swiftdrop.common.security.jwt.AccessTokenRevocations;
 import com.swiftdrop.common.security.jwt.JwtService;
 import com.swiftdrop.identity.dto.response.AuthResponse;
 import com.swiftdrop.identity.exception.AccountNotActiveException;
@@ -9,6 +10,7 @@ import com.swiftdrop.identity.security.SessionStore;
 import com.swiftdrop.user.dto.UserAccount;
 import com.swiftdrop.user.service.UserService;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -20,8 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Sign-in sessions: issuing them, renewing them (refresh token rotation) and ending them.
  *
  * <p>A session lives in Redis ({@link SessionStore}) and its refresh token names it, so ending
- * the session (sign-out, password reset) invalidates the token immediately. Access tokens are
- * short-lived and are not checked against Redis on every request.
+ * the session (sign-out, password reset) invalidates the token immediately. Ending all of a
+ * user's sessions also revokes the access tokens already issued ({@link AccessTokenRevocations}).
  */
 @Slf4j
 @Service
@@ -32,6 +34,7 @@ public class SessionService {
     private final UserService userService;
     private final JwtService jwtService;
     private final SessionStore sessionStore;
+    private final AccessTokenRevocations accessTokenRevocations;
     /** Session length with "Remember me" (sliding: renewed on every refresh). */
     private final Duration rememberMeLifetime;
     /** Session length without "Remember me" (the browser also forgets the cookie on close). */
@@ -39,12 +42,14 @@ public class SessionService {
     private final Duration rotationGrace;
 
     public SessionService(UserService userService, JwtService jwtService, SessionStore sessionStore,
+                          AccessTokenRevocations accessTokenRevocations,
                           @Value("${swiftdrop.auth.refresh-token.remember-me-expiry}") long rememberMeSeconds,
                           @Value("${swiftdrop.auth.refresh-token.session-expiry}") long sessionSeconds,
                           @Value("${swiftdrop.auth.refresh-token.rotation-grace:30s}") Duration rotationGrace) {
         this.userService = userService;
         this.jwtService = jwtService;
         this.sessionStore = sessionStore;
+        this.accessTokenRevocations = accessTokenRevocations;
         this.rememberMeLifetime = Duration.ofSeconds(rememberMeSeconds);
         this.sessionLifetime = Duration.ofSeconds(sessionSeconds);
         this.rotationGrace = rotationGrace;
@@ -125,8 +130,12 @@ public class SessionService {
         });
     }
 
-    /** Ends every session of the user, on every device. */
+    /**
+     * Ends every session of the user, on every device, and refuses the access tokens already issued
+     * so the change applies on the next request (suspension, role change, password reset).
+     */
     public void signOutEverywhere(UUID userId) {
+        accessTokenRevocations.revokeIssuedBefore(userId.toString(), Instant.now());
         sessionStore.revokeAll(userId);
         log.info("All sessions of user {} ended", userId);
     }

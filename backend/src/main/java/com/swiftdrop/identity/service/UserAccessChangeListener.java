@@ -13,9 +13,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * Ends a user's sessions once their role changes or they lose access, so they can't renew a
  * session with what they could do before: they sign in again with the new role, or not at all.
  * <p>
- * An access token already issued stays valid until it expires (15 minutes by default), as after a
- * password reset. If the session store can't be reached the change stays saved and the failure is
- * logged; renewing a session also re-reads the role and status, so they still apply then.
+ * Access tokens already issued are refused from the next request on. If the session store can't
+ * be reached the change stays saved and the failure is logged; renewing a session also re-reads the role and status, so they still apply then.
  */
 @Slf4j
 @Component

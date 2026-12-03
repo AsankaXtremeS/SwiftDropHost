@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.swiftdrop.common.security.AuthenticatedUser;
 import com.swiftdrop.common.security.Role;
 import jakarta.servlet.FilterChain;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -24,7 +25,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class JwtAuthenticationFilterTest {
 
     @Mock private JwtService jwtService;
+    @Mock private AccessTokenRevocations revocations;
     @Mock private FilterChain chain;
+
+    private static final Instant ISSUED = Instant.parse("2026-12-03T10:00:00Z");
 
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -35,14 +39,15 @@ class JwtAuthenticationFilterTest {
     }
 
     private void filter() throws Exception {
-        new JwtAuthenticationFilter(jwtService).doFilter(request, response, chain);
+        new JwtAuthenticationFilter(jwtService, revocations).doFilter(request, response, chain);
     }
 
     @Test
     void validBearerTokenSignsTheRequestIn() throws Exception {
         request.addHeader("Authorization", "Bearer good-token");
         AuthenticatedUser user = new AuthenticatedUser("user-1", Set.of(Role.COURIER));
-        when(jwtService.parse("good-token")).thenReturn(Optional.of(user));
+        when(jwtService.parseAccessToken("good-token"))
+                .thenReturn(Optional.of(new JwtService.AccessTokenClaims(user, ISSUED)));
 
         filter();
 
@@ -55,9 +60,36 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void revokedTokenLeavesTheRequestAnonymous() throws Exception {
+        request.addHeader("Authorization", "Bearer suspended-token");
+        AuthenticatedUser user = new AuthenticatedUser("user-1", Set.of(Role.CUSTOMER));
+        when(jwtService.parseAccessToken("suspended-token"))
+                .thenReturn(Optional.of(new JwtService.AccessTokenClaims(user, ISSUED)));
+        when(revocations.isRevoked("user-1", ISSUED)).thenReturn(true);
+
+        filter();
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
+    void revocationCheckFailureFailsOpen() throws Exception {
+        request.addHeader("Authorization", "Bearer good-token");
+        AuthenticatedUser user = new AuthenticatedUser("user-1", Set.of(Role.CUSTOMER));
+        when(jwtService.parseAccessToken("good-token"))
+                .thenReturn(Optional.of(new JwtService.AccessTokenClaims(user, ISSUED)));
+        when(revocations.isRevoked("user-1", ISSUED)).thenThrow(new IllegalStateException("Redis down"));
+
+        filter();
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
+    }
+
+    @Test
     void invalidTokenLeavesTheRequestAnonymous() throws Exception {
         request.addHeader("Authorization", "Bearer forged");
-        when(jwtService.parse("forged")).thenReturn(Optional.empty());
+        when(jwtService.parseAccessToken("forged")).thenReturn(Optional.empty());
 
         filter();
 
@@ -71,7 +103,7 @@ class JwtAuthenticationFilterTest {
 
         filter();
 
-        verifyNoInteractions(jwtService);
+        verifyNoInteractions(jwtService, revocations);
         verify(chain).doFilter(request, response);
     }
 }

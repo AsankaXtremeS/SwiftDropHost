@@ -80,9 +80,19 @@ public class JwtService {
 
     /** Returns the user for a valid access token, or empty if it is invalid, expired or tampered with. */
     public Optional<AuthenticatedUser> parse(String token) {
+        return parseAccessToken(token).map(AccessTokenClaims::user);
+    }
+
+    /** Like {@link #parse}, plus when the token was issued (to check it against revocations). */
+    public Optional<AccessTokenClaims> parseAccessToken(String token) {
         return claims(token, ACCESS_TYPE)
+                .filter(claims -> claims.getIssuedAt() != null)
                 .flatMap(claims -> rolesFrom(claims)
-                        .map(roles -> new AuthenticatedUser(claims.getSubject(), roles)));
+                        .map(roles -> new AccessTokenClaims(new AuthenticatedUser(claims.getSubject(), roles),
+                                claims.getIssuedAt().toInstant())));
+    }
+
+    public record AccessTokenClaims(AuthenticatedUser user, Instant issuedAt) {
     }
 
     /** Issues a short-lived token for the merchant client-credentials flow. */

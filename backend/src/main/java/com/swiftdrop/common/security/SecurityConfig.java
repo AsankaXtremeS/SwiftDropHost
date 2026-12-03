@@ -1,6 +1,7 @@
 package com.swiftdrop.common.security;
 
 import com.swiftdrop.common.api.ApiPaths;
+import com.swiftdrop.common.security.jwt.AccessTokenRevocations;
 import com.swiftdrop.common.security.jwt.JwtAuthenticationFilter;
 import com.swiftdrop.common.security.jwt.JwtService;
 import com.swiftdrop.merchant.security.ApiKeyAuthenticationFilter;
@@ -57,6 +58,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    JwtService jwtService,
+                                                   AccessTokenRevocations accessTokenRevocations,
                                                    ObjectProvider<ApiKeyApi> apiKeyApiProvider,
                                                    SecurityErrorHandler errorHandler,
                                                    @Value("${swiftdrop.security.public-api-docs:false}")
@@ -79,7 +81,7 @@ public class SecurityConfig {
                     }
                     auth.anyRequest().authenticated();
                 })
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService, accessTokenRevocations), UsernamePasswordAuthenticationFilter.class);
         ApiKeyApi apiKeyApi = apiKeyApiProvider.getIfAvailable();
         if (apiKeyApi != null) {
             http.addFilterBefore(

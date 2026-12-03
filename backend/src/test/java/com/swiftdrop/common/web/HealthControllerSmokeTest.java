@@ -10,6 +10,7 @@ import com.swiftdrop.common.security.Role;
 import com.swiftdrop.common.security.SecurityConfig;
 import com.swiftdrop.common.security.SecurityErrorHandler;
 import com.swiftdrop.common.security.jwt.JwtProperties;
+import com.swiftdrop.common.security.jwt.AccessTokenRevocations;
 import com.swiftdrop.common.security.jwt.JwtService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Smoke test for the web + security layer, no database or broker needed. */
@@ -31,6 +33,9 @@ class HealthControllerSmokeTest {
     @EnableConfigurationProperties(JwtProperties.class)
     static class Config {
     }
+
+    @MockitoBean
+    private AccessTokenRevocations accessTokenRevocations;
 
     @Autowired
     private MockMvc mockMvc;

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.swiftdrop.common.security.SecurityConfig;
 import com.swiftdrop.common.security.SecurityErrorHandler;
+import com.swiftdrop.common.security.jwt.AccessTokenRevocations;
 import com.swiftdrop.common.security.jwt.JwtService;
 import com.swiftdrop.merchant.api.ApiKeyApi;
 import com.swiftdrop.merchant.api.ValidatedApiKey;
@@ -44,6 +45,11 @@ class OrderApiControllerWebMvcTest {
         @Bean
         JwtService jwtService() {
             return mock(JwtService.class);
+        }
+
+        @Bean
+        AccessTokenRevocations accessTokenRevocations() {
+            return mock(AccessTokenRevocations.class);
         }
 
         @Bean

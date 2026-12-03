@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.swiftdrop.common.exception.NotFoundException;
 import com.swiftdrop.common.exception.UnauthorizedException;
 import com.swiftdrop.common.security.Role;
+import com.swiftdrop.common.security.jwt.AccessTokenRevocations;
 import com.swiftdrop.common.security.jwt.JwtService;
 import com.swiftdrop.common.security.jwt.JwtService.RefreshClaims;
 import com.swiftdrop.identity.exception.AccountNotActiveException;
@@ -41,6 +43,7 @@ class SessionServiceTest {
     @Mock private UserService userService;
     @Mock private JwtService jwtService;
     @Mock private SessionStore sessionStore;
+    @Mock private AccessTokenRevocations accessTokenRevocations;
 
     private SessionService sessionService;
     private final UserAccount user = new UserAccount(UUID.randomUUID(), "Nimal Perera", "nimal@example.com",
@@ -48,7 +51,7 @@ class SessionServiceTest {
 
     @BeforeEach
     void setUp() {
-        sessionService = new SessionService(userService, jwtService, sessionStore, REMEMBER_ME.toSeconds(),
+        sessionService = new SessionService(userService, jwtService, sessionStore, accessTokenRevocations, REMEMBER_ME.toSeconds(),
                 SESSION.toSeconds(), GRACE);
     }
 
@@ -232,5 +235,6 @@ class SessionServiceTest {
         sessionService.signOutEverywhere(user.id());
 
         verify(sessionStore).revokeAll(user.id());
+        verify(accessTokenRevocations).revokeIssuedBefore(eq(user.id().toString()), any());
     }
 }
