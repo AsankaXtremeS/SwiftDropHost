@@ -19,6 +19,7 @@ import { useApiData } from '../../shared-parcels/useApiData';
 import { merchantPortalApi } from '../api';
 import EditBusinessProfileForm from '../components/EditBusinessProfileForm';
 import type { MerchantApprovalStatus, MerchantProfile } from '../types';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 const STATUS_LABELS: Record<MerchantApprovalStatus, string> = {
   PENDING: 'Pending approval',
@@ -51,6 +52,7 @@ function Detail({
 
 /** Merchant: the verified business details and the contact details they may change. */
 export default function BusinessProfilePage() {
+  const companyName = useCompanyName();
   const { formatDate } = useDateFormat();
   const loaded = useApiData('merchant-profile', () => merchantPortalApi.getProfile());
   // The profile the last save returned; it replaces the loaded one without reloading.
@@ -75,7 +77,7 @@ export default function BusinessProfilePage() {
       <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
         Business Profile
       </h1>
-      <p className="mt-1 text-slate-500">Your business details on SwiftDrop.</p>
+      <p className="mt-1 text-slate-500">Your business details on {companyName}.</p>
 
       {notice && (
         <Alert tone="success" className="mt-6">
@@ -86,7 +88,7 @@ export default function BusinessProfilePage() {
       <div className="mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Business</h2>
         <p className="text-sm text-slate-500">
-          Verified when your business was approved. Contact SwiftDrop support to change these.
+          Verified when your business was approved. Contact {companyName} support to change these.
         </p>
         <dl className="mt-5 grid gap-5 sm:grid-cols-2">
           <Detail icon={Building2} label="Business name">
@@ -111,7 +113,7 @@ export default function BusinessProfilePage() {
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Contact details</h2>
             <p className="text-sm text-slate-500">
-              Where SwiftDrop reaches you about your orders and account.
+              Where {companyName} reaches you about your orders and account.
             </p>
           </div>
           {!editing && (

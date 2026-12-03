@@ -15,6 +15,7 @@ import LiveIndicator from '../../shared-live/LiveIndicator';
 import type { LiveStatusUpdate } from '../../shared-live/types';
 import { useLiveUpdates } from '../../shared-live/useLiveUpdates';
 import RateLimitedView from '../components/RateLimitedView';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 /** The stored form of a tracking number, as the search boxes and the backend use it. */
 function normalizeTrackingNumber(value: string): string {
@@ -72,13 +73,14 @@ function BackToSearch() {
 }
 
 function ShareButton() {
+  const companyName = useCompanyName();
   const [copied, setCopied] = useState(false);
 
   async function share() {
     const url = window.location.href;
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'SwiftDrop parcel tracking', url });
+        await navigator.share({ title: `${companyName} parcel tracking`, url });
       } else {
         await navigator.clipboard.writeText(url);
         setCopied(true);

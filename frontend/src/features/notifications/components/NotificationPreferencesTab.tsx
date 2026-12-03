@@ -12,6 +12,7 @@ import { useState } from 'react';
 import Button from '../../../components/ui/Button';
 import Switch from '../../../components/ui/Switch';
 import type { NotificationPreferences } from '../types';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 interface NotificationPreferencesTabProps {
   preferences: NotificationPreferences;
@@ -24,6 +25,7 @@ export default function NotificationPreferencesTab({
   onSave,
   onReset,
 }: NotificationPreferencesTabProps) {
+  const companyName = useCompanyName();
   const [form, setForm] = useState<NotificationPreferences>(initialPreferences);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -54,7 +56,8 @@ export default function NotificationPreferencesTab({
         <div className="border-b border-slate-100 pb-4">
           <h2 className="text-base font-semibold text-slate-900">Communication Channels</h2>
           <p className="mt-0.5 text-sm text-slate-500">
-            Choose which platforms and services SwiftDrop can use to notify you about your parcels.
+            Choose which platforms and services {companyName} can use to notify you about your
+            parcels.
           </p>
         </div>
 

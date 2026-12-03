@@ -5,3 +5,8 @@ import { SettingsContext, type SettingsContextValue } from '../context/settingsC
 export function useSettings(): SettingsContextValue {
   return useContext(SettingsContext);
 }
+
+/** The company name from System Settings, so the brand follows what the admin saves. */
+export function useCompanyName(): string {
+  return useContext(SettingsContext).settings.companyName;
+}

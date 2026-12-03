@@ -14,6 +14,7 @@ import { countActive, countAll, formatDate, formatTime } from '../../shared-parc
 import { useApiData } from '../../shared-parcels/useApiData';
 import { merchantPortalApi } from '../api';
 import type { MerchantOrderSummary } from '../types';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 const RECENT_ORDERS = 5;
 const REFRESH_INTERVAL_MS = 5_000;
@@ -45,12 +46,13 @@ function orderLink(trackingNumber: string) {
 }
 
 function RecentOrders({ rows }: { rows: MerchantOrderSummary[] }) {
+  const companyName = useCompanyName();
   if (rows.length === 0) {
     return (
       <StateView
         icon={PackageOpen}
         title="No orders yet"
-        message="Orders you send through the SwiftDrop API will show up here."
+        message={`Orders you send through the ${companyName} API will show up here.`}
         actions={
           <ButtonLink to={PATHS.merchantIntegration} size="sm">
             Set up the API
@@ -116,6 +118,7 @@ function RecentOrders({ rows }: { rows: MerchantOrderSummary[] }) {
 
 /** Merchant home: order counts, recent orders and the API integration status. */
 export default function MerchantDashboardPage() {
+  const companyName = useCompanyName();
   const profile = useApiData('profile', () => merchantPortalApi.getProfile());
   const counts = useApiData('counts', () => merchantPortalApi.getOrderCounts(), {
     refreshIntervalMs: REFRESH_INTERVAL_MS,
@@ -136,7 +139,7 @@ export default function MerchantDashboardPage() {
           {profile.status === 'success' ? profile.data.businessName : 'Dashboard'}
         </h1>
         <p className="mt-1 text-slate-500">
-          An overview of your orders and your SwiftDrop API integration.
+          An overview of your orders and your {companyName} API integration.
         </p>
       </header>
 
@@ -153,7 +156,7 @@ export default function MerchantDashboardPage() {
         <StatCard
           label="Total Orders"
           value={countsData ? countAll(countsData) : 0}
-          caption="All orders sent to SwiftDrop"
+          caption={`All orders sent to ${companyName}`}
           icon={ClipboardList}
           tone="neutral"
           to={PATHS.merchantOrders}

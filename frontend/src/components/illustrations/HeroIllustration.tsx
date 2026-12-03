@@ -1,11 +1,14 @@
+import { useCompanyName } from '../../hooks/useSettings';
+
 /** Delivery van in a city scene for the landing page hero. */
 export default function HeroIllustration({ className }: { className?: string }) {
+  const companyName = useCompanyName();
   return (
     <svg
       viewBox="0 0 560 420"
       className={className}
       role="img"
-      aria-label="SwiftDrop delivery van on its way"
+      aria-label={`${companyName} delivery van on its way`}
     >
       <defs>
         <clipPath id="hero-clip">
@@ -119,7 +122,7 @@ export default function HeroIllustration({ className }: { className?: string }) 
             fontWeight="800"
             fill="#188048"
           >
-            SwiftDrop
+            {companyName}
           </text>
           <path d="M214 276h128" stroke="#4cb478" strokeWidth="3" strokeLinecap="round" />
           <rect x="514" y="286" width="13" height="9" rx="3" fill="#fde68a" />

@@ -14,6 +14,7 @@ import { PATHS } from '../../../routes/paths';
 import type { MerchantRegistrationResponse } from '../../../types/auth';
 import { DEFAULT_COUNTRY_CODE, toE164 } from '../../../utils/phone';
 import { normalizeRegistrationNo, validateMerchantSignupForm } from '../../../utils/validation';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 /** Navigation state passed to the "Registration Submitted" page. */
 export type MerchantSubmittedState = Pick<
@@ -26,6 +27,7 @@ export type MerchantSubmittedState = Pick<
  * The merchant can sign in once an admin approves the business.
  */
 export default function MerchantSignupPage() {
+  const companyName = useCompanyName();
   const navigate = useNavigate();
 
   const form = useForm(
@@ -75,7 +77,7 @@ export default function MerchantSignupPage() {
     <AuthCard
       backTo={PATHS.signup}
       title="Create Merchant Account"
-      subtitle="Register your business to start shipping with SwiftDrop."
+      subtitle={`Register your business to start shipping with ${companyName}.`}
       footer={
         <>
           Already registered?{' '}

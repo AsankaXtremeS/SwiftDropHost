@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router';
 import AuthShowcase, { type ShowcaseContent } from '../../components/auth/AuthShowcase';
 import { PATHS } from '../../routes/paths';
 import LoadingState from '../../components/feedback/LoadingState';
+import { useCompanyName } from '../../hooks/useSettings';
 
 const CUSTOMER_FEATURES = [
   'Live tracking from pickup to doorstep',
@@ -44,7 +45,7 @@ const SHOWCASE: Record<string, ShowcaseContent> = {
     features: CUSTOMER_FEATURES,
   },
   [PATHS.signup]: {
-    eyebrow: 'Join SwiftDrop',
+    eyebrow: 'Join {company}',
     title: 'Send parcels anywhere in Sri Lanka.',
     description:
       'Create a free account to book deliveries, compare fees instantly and follow every parcel live.',
@@ -83,8 +84,10 @@ const SHOWCASE: Record<string, ShowcaseContent> = {
  * form on the right. On phones and tablets the form fills the screen.
  */
 export default function AuthLayout() {
+  const companyName = useCompanyName();
   const { pathname } = useLocation();
-  const showcase = SHOWCASE[pathname] ?? SHOWCASE[PATHS.login];
+  const base = SHOWCASE[pathname] ?? SHOWCASE[PATHS.login];
+  const showcase = { ...base, eyebrow: base.eyebrow.replace('{company}', companyName) };
 
   return (
     <div className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-2 lg:bg-white">

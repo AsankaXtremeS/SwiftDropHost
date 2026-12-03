@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, NavLink } from 'react-router';
 import Logo from '../../components/brand/Logo';
 import { cn } from '../../utils/cn';
-import { useSettings } from '../../hooks/useSettings';
+import { useSettings, useCompanyName } from '../../hooks/useSettings';
 import type { NavItem, NavSection } from './navigation';
 
 interface SidebarProps {
@@ -77,11 +77,12 @@ export default function Sidebar({
   showHelp = false,
   onNavigate,
 }: SidebarProps) {
+  const companyName = useCompanyName();
   const { contactEmail } = useSettings().settings;
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-16 shrink-0 items-center border-b border-slate-200 px-5">
-        <Link to={homePath} onClick={onNavigate} aria-label="SwiftDrop dashboard">
+        <Link to={homePath} onClick={onNavigate} aria-label={`${companyName} dashboard`}>
           <Logo size="lg" />
         </Link>
       </div>

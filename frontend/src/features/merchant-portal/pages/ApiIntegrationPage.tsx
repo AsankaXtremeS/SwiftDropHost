@@ -13,6 +13,7 @@ import { formatDate, formatRelative, formatTime } from '../../shared-parcels/par
 import { useApiData } from '../../shared-parcels/useApiData';
 import { merchantPortalApi } from '../api';
 import type { ApiKey, ApiKeyStatus, GeneratedApiKey } from '../types';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 const STATUS_STYLES: Record<ApiKeyStatus, { label: string; className: string }> = {
   ACTIVE: { label: 'Active', className: 'bg-brand-50 text-brand-700' },
@@ -145,6 +146,7 @@ function KeysTable({
 
 /** Merchant: create, revoke and rotate API keys, and the steps to connect a store. */
 export default function ApiIntegrationPage() {
+  const companyName = useCompanyName();
   const keys = useApiData('api-keys', () => merchantPortalApi.listApiKeys());
   const [newKey, setNewKey] = useState<GeneratedApiKey | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -182,7 +184,7 @@ export default function ApiIntegrationPage() {
       <header>
         <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">API Integration</h1>
         <p className="mt-1 text-slate-500">
-          Manage the API keys your store uses to send orders to SwiftDrop.
+          Manage the API keys your store uses to send orders to {companyName}.
         </p>
       </header>
 

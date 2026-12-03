@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import Alert from '../../../components/ui/Alert';
 import Button from '../../../components/ui/Button';
 import { useForm } from '../../../hooks/useForm';
-import { useSettings } from '../../../hooks/useSettings';
+import { useSettings, useCompanyName } from '../../../hooks/useSettings';
 import { PATHS } from '../../../routes/paths';
 import type { BookingConfirmation, BookingRequest } from '../../../types/booking';
 import AddressStep from '../components/AddressStep';
@@ -23,6 +23,7 @@ import {
 } from '../bookingForm';
 
 export default function BookDeliveryPage() {
+  const companyName = useCompanyName();
   const navigate = useNavigate();
   const { settings } = useSettings();
   const [step, setStep] = useState(1);
@@ -80,7 +81,8 @@ export default function BookDeliveryPage() {
         </Link>
         <h1 className="text-3xl font-bold text-slate-900">Book a Delivery</h1>
         <p className="mt-1 text-slate-600">
-          Send a parcel anywhere with SwiftDrop. Get an instant estimate and confirm your booking.
+          Send a parcel anywhere with {companyName}. Get an instant estimate and confirm your
+          booking.
         </p>
       </div>
 

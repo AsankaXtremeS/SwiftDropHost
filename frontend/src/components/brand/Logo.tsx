@@ -1,4 +1,5 @@
 import { cn } from '../../utils/cn';
+import { useCompanyName } from '../../hooks/useSettings';
 
 const SIZES = {
   sm: { mark: 'h-6', text: 'text-lg' },
@@ -14,6 +15,7 @@ interface LogoProps {
 
 /** SwiftDrop mark (moving parcel) + wordmark. */
 export default function Logo({ size = 'md', withText = true, className }: LogoProps) {
+  const companyName = useCompanyName();
   const s = SIZES[size];
   return (
     <span className={cn('inline-flex items-center gap-2', className)}>
@@ -31,7 +33,7 @@ export default function Logo({ size = 'md', withText = true, className }: LogoPr
         />
       </svg>
       {withText && (
-        <span className={cn('font-bold tracking-tight text-brand-700', s.text)}>SwiftDrop</span>
+        <span className={cn('font-bold tracking-tight text-brand-700', s.text)}>{companyName}</span>
       )}
     </span>
   );

@@ -2,6 +2,7 @@ import { CircleCheck } from 'lucide-react';
 import { Link } from 'react-router';
 import { PATHS } from '../../routes/paths';
 import Logo from '../brand/Logo';
+import { useCompanyName } from '../../hooks/useSettings';
 
 export interface ShowcaseContent {
   eyebrow: string;
@@ -12,6 +13,7 @@ export interface ShowcaseContent {
 
 /** Green brand panel shown beside the auth forms on large screens. */
 export default function AuthShowcase({ eyebrow, title, description, features }: ShowcaseContent) {
+  const companyName = useCompanyName();
   return (
     <aside className="relative hidden overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-brand-800 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:self-start">
       {/* texture + glows */}
@@ -31,7 +33,7 @@ export default function AuthShowcase({ eyebrow, title, description, features }: 
       <div className="relative flex h-full flex-col px-10 py-10 xl:px-16 xl:py-12">
         <Link
           to={PATHS.home}
-          aria-label="SwiftDrop home"
+          aria-label={`${companyName} home`}
           className="inline-flex self-start rounded-xl bg-white px-3.5 py-2 shadow-sm"
         >
           <Logo />
@@ -56,7 +58,7 @@ export default function AuthShowcase({ eyebrow, title, description, features }: 
         </div>
 
         <p className="text-xs text-brand-100/70">
-          © {new Date().getFullYear()} SwiftDrop · Fast, secure delivery across Sri Lanka
+          © {new Date().getFullYear()} {companyName} · Fast, secure delivery across Sri Lanka
         </p>
       </div>
     </aside>

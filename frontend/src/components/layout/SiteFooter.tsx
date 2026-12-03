@@ -3,10 +3,11 @@ import { Link } from 'react-router';
 import { PATHS } from '../../routes/paths';
 import Logo from '../brand/Logo';
 import { buttonClasses } from '../ui/buttonStyles';
-import { useSettings } from '../../hooks/useSettings';
+import { useSettings, useCompanyName } from '../../hooks/useSettings';
 
 function linkGroups(
   contactEmail: string,
+  companyName: string,
 ): { title: string; links: { label: string; to: string }[] }[] {
   return [
     {
@@ -15,7 +16,7 @@ function linkGroups(
         { label: 'Track a Parcel', to: PATHS.track },
         { label: 'Send a Parcel', to: PATHS.signup },
         { label: 'For Businesses', to: PATHS.merchantSignup },
-        { label: 'Why SwiftDrop', to: '/#services' },
+        { label: `Why ${companyName}`, to: '/#services' },
       ],
     },
     {
@@ -53,6 +54,7 @@ function FooterLink({ label, to }: { label: string; to: string }) {
 
 /** Site-wide footer for public pages: call to action, link columns, contact and copyright. */
 export default function SiteFooter() {
+  const companyName = useCompanyName();
   const { contactEmail, contactPhone, companyAddress } = useSettings().settings;
   return (
     <footer className="relative mt-16 bg-brand-900 text-white">
@@ -103,14 +105,14 @@ export default function SiteFooter() {
         <div className="col-span-2">
           <Link
             to={PATHS.home}
-            aria-label="SwiftDrop home"
+            aria-label={`${companyName} home`}
             className="inline-flex rounded-xl bg-white px-3.5 py-2 shadow-sm"
           >
             <Logo />
           </Link>
           <p className="mt-5 max-w-sm text-sm leading-6 text-brand-100/80">
-            SwiftDrop connects businesses and people with fast, secure and reliable parcel delivery,
-            with live tracking from pickup to doorstep.
+            {companyName} connects businesses and people with fast, secure and reliable parcel
+            delivery, with live tracking from pickup to doorstep.
           </p>
           <ul className="mt-6 space-y-3 text-sm text-brand-100/90">
             <li>
@@ -146,7 +148,7 @@ export default function SiteFooter() {
           </ul>
         </div>
 
-        {linkGroups(contactEmail).map((group) => (
+        {linkGroups(contactEmail, companyName).map((group) => (
           <nav key={group.title} aria-label={group.title}>
             <h3 className="text-sm font-semibold tracking-wide text-white uppercase">
               {group.title}
@@ -165,7 +167,9 @@ export default function SiteFooter() {
       {/* Bottom bar */}
       <div className="border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-sm text-brand-100/70 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p>© {new Date().getFullYear()} SwiftDrop. All rights reserved.</p>
+          <p>
+            © {new Date().getFullYear()} {companyName}. All rights reserved.
+          </p>
           <a
             href="#top"
             onClick={(e) => {

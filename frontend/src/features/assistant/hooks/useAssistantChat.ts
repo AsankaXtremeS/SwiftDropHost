@@ -6,8 +6,11 @@ import type { AssistantCard, AssistantMessage, AssistantMode } from '../types';
 export const HISTORY_LIMIT = 10;
 export const MAX_MESSAGE_CHARS = 1000;
 
-export const WELCOME =
-  "Hi! I'm the SwiftDrop assistant. I can track your parcels, estimate delivery fees and answer questions about our service.";
+/** The assistant's greeting, using the company name from System Settings. */
+export function welcomeMessage(companyName: string): string {
+  return `Hi! I'm the ${companyName} assistant. I can track your parcels, estimate delivery fees and answer questions about our service.`;
+}
+export const WELCOME = welcomeMessage('SwiftDrop');
 export const STARTER_SUGGESTIONS = [
   'Where are my parcels?',
   'How much to send 2 kg?',

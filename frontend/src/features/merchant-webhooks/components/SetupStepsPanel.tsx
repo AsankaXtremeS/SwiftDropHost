@@ -1,6 +1,7 @@
 import { ExternalLink } from 'lucide-react';
 import SectionCard from '../../shared-parcels/components/SectionCard';
 import { API_BASE_URL, IS_DEV } from '../../../utils/env';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 // The API lives on the same origin as the web app (nginx proxies /api), so the example uses the
 // address the merchant is looking at instead of a fixed host.
@@ -12,10 +13,11 @@ const CURL_EXAMPLE = `curl -X POST ${ORDERS_URL} ^
   -d "{\\"externalOrderReference\\":\\"STORE-10042\\",\\"pickupAddress\\":{...},\\"dropoffAddress\\":{...},\\"parcelType\\":\\"PARCEL\\",\\"weightKg\\":2}"`;
 
 export default function SetupStepsPanel() {
+  const companyName = useCompanyName();
   return (
     <SectionCard
       title="Set up your integration"
-      subtitle="Follow these steps to connect your store to SwiftDrop."
+      subtitle={`Follow these steps to connect your store to ${companyName}.`}
     >
       <ol className="space-y-5">
         <li className="flex gap-3">

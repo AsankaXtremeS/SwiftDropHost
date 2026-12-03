@@ -11,6 +11,7 @@ import Switch from '../../../components/ui/Switch';
 import TextField from '../../../components/ui/TextField';
 import DeliveryLogTable from '../components/DeliveryLogTable';
 import { merchantWebhooksApi, type WebhookSettings } from '../api';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 const STATUS_EVENT = 'parcel.status.changed';
 
@@ -20,6 +21,7 @@ type LoadState =
   | { status: 'ready'; settings: WebhookSettings };
 
 export default function DeliveryUpdatesPage() {
+  const companyName = useCompanyName();
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [endpointUrl, setEndpointUrl] = useState('');
   const [active, setActive] = useState(false);
@@ -125,7 +127,7 @@ export default function DeliveryUpdatesPage() {
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Delivery Updates</h1>
         <p className="mt-1 text-slate-600">
-          Configure where SwiftDrop sends signed parcel status updates.
+          Configure where {companyName} sends signed parcel status updates.
         </p>
       </div>
 

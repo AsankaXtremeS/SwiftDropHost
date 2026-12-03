@@ -6,7 +6,7 @@ import Alert from '../../../components/ui/Alert';
 import Button from '../../../components/ui/Button';
 import TextField from '../../../components/ui/TextField';
 import { useForm } from '../../../hooks/useForm';
-import { useSettings } from '../../../hooks/useSettings';
+import { useSettings, useCompanyName } from '../../../hooks/useSettings';
 import { PATHS } from '../../../routes/paths';
 import type { BookingConfirmation, BookingRequest } from '../../../types/booking';
 import { validateEmail } from '../../../utils/validation';
@@ -30,6 +30,7 @@ import Stepper from '../../booking/components/Stepper';
  * with the same steps, limits and fee as the customer's own Book a Delivery screen.
  */
 export default function AddParcelPage() {
+  const companyName = useCompanyName();
   const navigate = useNavigate();
   const { settings } = useSettings();
   const [step, setStep] = useState(1);
@@ -175,7 +176,7 @@ export default function AddParcelPage() {
             Before you book
           </h2>
           <ul className="list-disc space-y-2 pl-5 text-sm text-slate-600">
-            <li>The customer must already have an active SwiftDrop account.</li>
+            <li>The customer must already have an active {companyName} account.</li>
             <li>Read the addresses back to the customer to check them.</li>
             <li>The fee is calculated again when you confirm.</li>
             <li>Give the customer the tracking number after booking.</li>

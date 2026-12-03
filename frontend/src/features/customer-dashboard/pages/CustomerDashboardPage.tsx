@@ -29,6 +29,7 @@ import type { CustomerParcelSummary } from '../../../types/parcel';
 import { downloadReceipt, trackingLink } from '../../shared-parcels/download';
 import { countActive, formatDate, formatTime } from '../../shared-parcels/parcelDisplay';
 import { validateTrackingNumber } from '../../../utils/validation';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 function TrackParcelCard() {
   const navigate = useNavigate();
@@ -180,6 +181,7 @@ function RecentShipments({ rows }: { rows: CustomerParcelSummary[] }) {
 
 /** Customer home: counts, quick tracking, recent shipments and notifications. */
 export default function CustomerDashboardPage() {
+  const companyName = useCompanyName();
   const { user } = useAuth();
   const counts = useApiData('counts', () => parcelsApi.getMyCounts());
   const recent = useApiData('recent', () => parcelsApi.listMyParcels({ page: 0, size: 5 }));
@@ -194,7 +196,7 @@ export default function CustomerDashboardPage() {
             Welcome back, {firstName} <span aria-hidden="true">👋</span>
           </h1>
           <p className="mt-1 text-slate-500">
-            Manage your deliveries, track parcels and book new shipments with SwiftDrop.
+            Manage your deliveries, track parcels and book new shipments with {companyName}.
           </p>
         </div>
         <ButtonLink to={PATHS.customerBook} size="lg" className="bg-brand-800 hover:bg-brand-900">

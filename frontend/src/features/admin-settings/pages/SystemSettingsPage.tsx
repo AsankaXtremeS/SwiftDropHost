@@ -6,6 +6,7 @@ import Alert from '../../../components/ui/Alert';
 import { ErrorState } from '../../../components/feedback/States';
 import type { SystemSettings } from '../../../types/settings';
 import SettingsForm from '../components/SettingsForm';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 type Load =
   | { state: 'loading' }
@@ -14,6 +15,7 @@ type Load =
 
 /** Admin: System Settings. */
 export default function SystemSettingsPage() {
+  const companyName = useCompanyName();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [saved, setSaved] = useState(false);
 
@@ -51,7 +53,7 @@ export default function SystemSettingsPage() {
       <div className="mt-6">
         {saved && load.state === 'ready' && (
           <Alert tone="success" className="mb-4">
-            Settings saved. Changes apply across SwiftDrop straight away.
+            Settings saved. Changes apply across {companyName} straight away.
           </Alert>
         )}
         {load.state === 'loading' && <LoadingState title="Loading settings..." />}

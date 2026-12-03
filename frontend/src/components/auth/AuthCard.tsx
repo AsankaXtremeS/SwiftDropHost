@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PATHS } from '../../routes/paths';
 import Logo from '../brand/Logo';
+import { useCompanyName } from '../../hooks/useSettings';
 
 interface AuthCardProps {
   title: string;
@@ -27,6 +28,7 @@ export default function AuthCard({
   footer,
   children,
 }: AuthCardProps) {
+  const companyName = useCompanyName();
   return (
     <div>
       {backTo && (
@@ -40,7 +42,7 @@ export default function AuthCard({
       )}
       <div className="rounded-2xl border border-slate-200 bg-white px-5 py-8 shadow-sm sm:px-9 sm:py-10 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
         <div className="flex justify-center lg:hidden">
-          <Link to={PATHS.home} aria-label="SwiftDrop home">
+          <Link to={PATHS.home} aria-label={`${companyName} home`}>
             <Logo />
           </Link>
         </div>

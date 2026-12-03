@@ -12,6 +12,7 @@ import PasswordField from '../../../components/ui/PasswordField';
 import { useForm } from '../../../hooks/useForm';
 import { PATHS } from '../../../routes/paths';
 import { validateNewPassword, validatePasswordConfirmation } from '../../../utils/validation';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 function ResultCard({ children }: { children: ReactNode }) {
   return <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">{children}</div>;
@@ -19,6 +20,7 @@ function ResultCard({ children }: { children: ReactNode }) {
 
 /** Opened from the reset email (/reset-password?token=...). The token is single-use and expires. */
 export default function ResetPasswordPage() {
+  const companyName = useCompanyName();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
 
@@ -79,7 +81,7 @@ export default function ResetPasswordPage() {
   return (
     <AuthCard
       title="Choose a new password"
-      subtitle="Enter a new password for your SwiftDrop account."
+      subtitle={`Enter a new password for your ${companyName} account.`}
       footer={
         <>
           Remembered it?{' '}

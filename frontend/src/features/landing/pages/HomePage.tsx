@@ -17,7 +17,7 @@ import Reveal from '../../../components/motion/Reveal';
 import TrackingSearchForm from '../../../components/tracking/TrackingSearchForm';
 import ButtonLink from '../../../components/ui/ButtonLink';
 import { buttonClasses } from '../../../components/ui/buttonStyles';
-import { useSettings } from '../../../hooks/useSettings';
+import { useSettings, useCompanyName } from '../../../hooks/useSettings';
 import { PATHS } from '../../../routes/paths';
 
 const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
@@ -44,6 +44,7 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
 ];
 
 export default function HomePage() {
+  const companyName = useCompanyName();
   const { hash } = useLocation();
   const { contactEmail } = useSettings().settings;
 
@@ -67,7 +68,7 @@ export default function HomePage() {
               className="mt-5 max-w-xl animate-fade-up text-base leading-7 text-slate-600 sm:text-lg"
               style={{ animationDelay: '120ms' }}
             >
-              SwiftDrop connects businesses and people with fast, secure and reliable delivery
+              {companyName} connects businesses and people with fast, secure and reliable delivery
               services.
             </p>
             <div className="animate-fade-up" style={{ animationDelay: '240ms' }}>

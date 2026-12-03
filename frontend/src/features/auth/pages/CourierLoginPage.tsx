@@ -3,12 +3,14 @@ import { Link } from 'react-router';
 import StaffSignInForm from '../../../components/auth/StaffSignInForm';
 import Logo from '../../../components/brand/Logo';
 import { PATHS } from '../../../routes/paths';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 /**
  * Courier app sign-in. Built for phones first: one column, full-height, large touch targets.
  * Couriers are added by an admin, so there is no sign-up link.
  */
 export default function CourierLoginPage() {
+  const companyName = useCompanyName();
   return (
     <div className="flex min-h-dvh flex-col bg-slate-50">
       <header className="relative bg-gradient-to-br from-brand-700 via-brand-600 to-brand-800 px-4 pt-[calc(env(safe-area-inset-top)+3.75rem)] pb-16 text-white">
@@ -22,7 +24,7 @@ export default function CourierLoginPage() {
         <div className="mx-auto flex max-w-md flex-col items-center text-center">
           <Link
             to={PATHS.home}
-            aria-label="SwiftDrop home"
+            aria-label={`${companyName} home`}
             className="inline-flex rounded-xl bg-white px-3.5 py-2 shadow-sm"
           >
             <Logo />
@@ -43,7 +45,7 @@ export default function CourierLoginPage() {
           <StaffSignInForm portal="COURIER" emailPlaceholder="rider@swiftdrop.lk" />
         </div>
         <p className="mx-auto mt-6 max-w-md text-center text-sm text-slate-500">
-          Courier accounts are created by your SwiftDrop admin. Can&apos;t sign in? Ask your
+          Courier accounts are created by your {companyName} admin. Can&apos;t sign in? Ask your
           dispatcher.
         </p>
       </main>

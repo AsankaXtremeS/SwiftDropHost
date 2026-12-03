@@ -12,7 +12,7 @@ import Switch from '../../../components/ui/Switch';
 import TextField from '../../../components/ui/TextField';
 import { useDateFormat } from '../../../hooks/useDateFormat';
 import { useForm } from '../../../hooks/useForm';
-import { useSettings } from '../../../hooks/useSettings';
+import { useSettings, useCompanyName } from '../../../hooks/useSettings';
 import { useUnsavedChangesPrompt } from '../../../hooks/useUnsavedChangesPrompt';
 import type { SystemSettings } from '../../../types/settings';
 import { cn } from '../../../utils/cn';
@@ -58,6 +58,7 @@ interface SettingsFormProps {
 }
 
 export default function SettingsForm({ initial, onSaved, onReload }: SettingsFormProps) {
+  const companyName = useCompanyName();
   const { refresh } = useSettings();
   const { formatDateTime } = useDateFormat();
   const initialText = useMemo(() => toTextValues(initial), [initial]);
@@ -347,7 +348,7 @@ export default function SettingsForm({ initial, onSaved, onReload }: SettingsFor
         open={confirmMaintenance}
         icon={Wrench}
         title="Turn on maintenance mode?"
-        message="Customers, merchants and couriers won't be able to use SwiftDrop until you turn it off. You can still use the admin portal."
+        message={`Customers, merchants and couriers won't be able to use ${companyName} until you turn it off. You can still use the admin portal.`}
         confirmLabel="Turn On"
         onCancel={() => setConfirmMaintenance(false)}
         onConfirm={() => {

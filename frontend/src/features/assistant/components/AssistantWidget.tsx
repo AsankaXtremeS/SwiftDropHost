@@ -2,9 +2,9 @@ import { Bot, Calculator, MessageCircle, SendHorizontal, ShieldCheck, X } from '
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AssistantRateLimitError } from '../../../api/assistant';
 import { toApiRequestError } from '../../../api/errors';
-import { useSettings } from '../../../hooks/useSettings';
+import { useSettings, useCompanyName } from '../../../hooks/useSettings';
 import { cn } from '../../../utils/cn';
-import { MAX_MESSAGE_CHARS, useAssistantChat, WELCOME } from '../hooks/useAssistantChat';
+import { MAX_MESSAGE_CHARS, useAssistantChat, welcomeMessage } from '../hooks/useAssistantChat';
 import AssistantCards from './AssistantCards';
 import ChatNotice, { type ChatState } from './ChatNotice';
 import FeeEstimateForm from './FeeEstimateForm';
@@ -46,6 +46,7 @@ function useSecondsLeft(retryAt: number | null): number {
 
 /** Floating chat button and panel for signed-in customers. */
 export default function AssistantWidget() {
+  const companyName = useCompanyName();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [view, setView] = useState<'chat' | 'fee'>('chat');
@@ -97,7 +98,7 @@ export default function AssistantWidget() {
       {open && (
         <section
           role="dialog"
-          aria-label="SwiftDrop assistant"
+          aria-label={`${companyName} assistant`}
           className="fixed inset-x-3 bottom-24 z-40 flex h-[min(36rem,calc(100vh-8rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:inset-x-auto sm:right-6 sm:w-96"
         >
           <header className="flex items-center gap-3 border-b border-slate-200 bg-brand-600 px-4 py-3 text-white">
@@ -106,7 +107,7 @@ export default function AssistantWidget() {
             </span>
             <div className="min-w-0 flex-1">
               <h2 className="flex items-center gap-2 text-sm font-semibold">
-                SwiftDrop Assistant
+                {companyName} Assistant
                 {basicMode && (
                   <span className="rounded-full bg-white/20 px-2 py-0.5 text-[0.65rem] font-semibold tracking-wide uppercase">
                     Basic mode
@@ -149,7 +150,7 @@ export default function AssistantWidget() {
             <>
               <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
                 <Bubble fromUser={false}>
-                  <MessageText text={WELCOME} />
+                  <MessageText text={welcomeMessage(companyName)} />
                 </Bubble>
                 {entries.map((entry) => (
                   <div key={entry.id} className="space-y-2">

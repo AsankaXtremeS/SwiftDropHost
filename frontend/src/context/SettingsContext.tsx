@@ -39,6 +39,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     return () => setMaintenanceHandler(null);
   }, []);
 
+  // The browser tab shows the company name from System Settings.
+  useEffect(() => {
+    document.title = settings.companyName;
+  }, [settings.companyName]);
+
   const value = useMemo<SettingsContextValue>(() => ({ settings, refresh }), [settings, refresh]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

@@ -20,6 +20,7 @@ import { merchantPortalApi } from '../api';
 import OrderFilters from '../components/OrderFilters';
 import { filtersFromParams, hasFilters, pageFromParams, toParams } from '../orderFilters';
 import type { MerchantOrderFilters, MerchantOrderSummary } from '../types';
+import { useCompanyName } from '../../../hooks/useSettings';
 
 const PAGE_SIZE = 10;
 const REFRESH_INTERVAL_MS = 5_000;
@@ -103,6 +104,7 @@ function OrdersTable({ rows }: { rows: MerchantOrderSummary[] }) {
  * are kept in the address, so a filtered list can be bookmarked or shared.
  */
 export default function OrdersPage() {
+  const companyName = useCompanyName();
   const [params, setParams] = useSearchParams();
   const page = pageFromParams(params);
   const filters = filtersFromParams(params);
@@ -129,7 +131,7 @@ export default function OrdersPage() {
     <div className="mx-auto max-w-7xl space-y-6">
       <header>
         <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Orders</h1>
-        <p className="mt-1 text-slate-500">Every order you sent to SwiftDrop, newest first.</p>
+        <p className="mt-1 text-slate-500">Every order you sent to {companyName}, newest first.</p>
       </header>
 
       <SectionCard
@@ -177,7 +179,7 @@ export default function OrdersPage() {
                 ? 'This page is past the end of your orders.'
                 : filtered
                   ? 'Try another search, status or date range.'
-                  : 'Orders you send through the SwiftDrop API will show up here.'
+                  : `Orders you send through the ${companyName} API will show up here.`
             }
             actions={
               page > 0 ? (
